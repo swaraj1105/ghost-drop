@@ -96,6 +96,7 @@ When you create a picture with AI, a server route (`/api/generate-image`) asks P
 | `/dashboard/ghost` | The app, with the **Share Files** and **Hide Secret Message** tabs |
 | `/dashboard/ghost?action=broadcast` | Opens the app and starts a send session immediately |
 | `/api/generate-image` | `POST { prompt }` returns an image, with provider failover |
+| `/api/turn-credentials` | `POST` returns TURN relay credentials from server-only environment variables |
 
 ---
 
@@ -129,7 +130,7 @@ When you create a picture with AI, a server route (`/api/generate-image`) asks P
 
 ```bash
 # 1. Get the code
-git clone https://github.com/swaraj1105/ghost-drop.git
+git clone [https://github.com/swaraj1105/ghost-drop.git](https://github.com/swaraj1105/ghost-drop.git)
 cd ghost-drop
 
 # 2. Install dependencies
@@ -186,15 +187,18 @@ Open [http://localhost:3000](http://localhost:3000).
 
 Two devices on the same Wi-Fi can usually connect directly. Two devices on **different networks**, for example a phone on mobile data and a laptop on home Wi-Fi, often cannot, because mobile carriers and many routers block direct connections. They need a **TURN relay**, so treat this as required for transfers between networks.
 
-1. Create a free account at [Metered](https://www.metered.ca/) and create a TURN credential.
-2. Add the username and password as the environment variables below, locally in `.env.local` and on Vercel under **Settings → Environment Variables**, then **redeploy**. The values are baked in at build time, so changing them without redeploying does nothing.
-3. The relay hostnames are set in [`lib/webrtcService.ts`](lib/webrtcService.ts) (`global.relay.metered.ca`). To use another provider, change them there.
+1. Create a free account at [Metered](https://www.metered.ca/), open **TURN Server** in the dashboard, and click **Add Credential** to generate a **username** and **password**.
+2. Add them as the **server-only** environment variables below (`TURN_USERNAME` and `TURN_PASSWORD`), locally in `.env.local` and on Vercel under **Settings → Environment Variables**, then **redeploy**.
+3. When the page loads, the browser sends a `POST` request to `/api/turn-credentials`. The server reads `TURN_USERNAME` and `TURN_PASSWORD` from its environment variables and returns the relay configuration (cached in the browser for up to 30 minutes). Because the credentials stay on the server and are never prefixed with `NEXT_PUBLIC_`, they are not bundled into your public frontend JavaScript.
+4. The relay hostnames are set in [`app/api/turn-credentials/route.ts`](app/api/turn-credentials/route.ts) (defaulting to `global.relay.metered.ca`, or configurable via `METERED_RELAY_HOST`). To use another provider, change them there.
 
 Data sent through the relay stays encrypted between the two browsers. Metered's free plan includes 0.5 GB of relay traffic per month. Relay traffic is only used when a direct connection is not possible. Check your usage in the Metered dashboard.
 
+If the credential request fails, GhostDrop falls back to STUN only: devices on the same network still connect, but devices on different networks probably will not.
+
 To check that it works, open the browser console on one device and start a transfer. `ICE candidate found: relay` means the TURN server is working. A line like `ICE server problem: ... 701` means a server could not be reached, and `401` means the credentials are wrong.
 
-> The TURN username and password reach the browser (they use the `NEXT_PUBLIC_` prefix), so anyone can read them from the site's code. Use a credential with a usage limit and replace it if it is abused.
+> The route limits requests per IP (10 per minute) and only answers calls from the site's own pages. Because the credentials are still sent to the browser at runtime, set a usage cap or alert in the Metered dashboard and rotate the credential if usage ever looks unusual.
 
 ---
 
@@ -207,19 +211,20 @@ Create a `.env.local` file in the project root:
 HF_API_KEY=your_huggingface_api_key
 
 # TURN relay (needed for transfers between different networks)
-NEXT_PUBLIC_METERED_USERNAME=your_turn_username
-NEXT_PUBLIC_METERED_PASSWORD=your_turn_password
+TURN_USERNAME=your_metered_turn_username
+TURN_PASSWORD=your_metered_turn_password
 ```
 
 | Variable | Where it is used | Purpose |
 | --- | --- | --- |
 | `HF_API_KEY` | Server only | Authenticates the Hugging Face backup request. If unset, that step is skipped. |
-| `NEXT_PUBLIC_METERED_USERNAME` | Browser | TURN relay username. If missing, devices on different networks will probably fail to connect. |
-| `NEXT_PUBLIC_METERED_PASSWORD` | Browser | TURN relay password. |
+| `TURN_USERNAME` | Server only | Your Metered TURN credential username. If missing, devices on different networks will probably fail to connect. |
+| `TURN_PASSWORD` | Server only | Your Metered TURN credential password. Never expose it to the browser. |
+| `METERED_RELAY_HOST` | Server only | Optional. Defaults to `global.relay.metered.ca`. On the free plan you may need `standard.relay.metered.ca`. |
 
 On Vercel, add them under **Project → Settings → Environment Variables** and redeploy.
 
-> **Never commit `.env.local`.** It is already in `.gitignore`. `HF_API_KEY` must stay on the server and must never start with `NEXT_PUBLIC_`.
+> **Never commit `.env.local`.** It is already in `.gitignore`. `HF_API_KEY`, `TURN_USERNAME`, and `TURN_PASSWORD` must stay on the server and must never start with `NEXT_PUBLIC_`.
 
 ---
 

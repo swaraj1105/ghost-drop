@@ -4,13 +4,13 @@ import { getAuth } from "firebase/auth";
 
 // REPLACE THE OBJECT BELOW WITH YOUR COPIED KEYS
 const firebaseConfig = {
-  apiKey: "AIzaSyCtUmwDJYKJnIeoOMwpW7KDlU0UIE3oCSw",
-  authDomain: "ghostdrop-ab911.firebaseapp.com",
-  databaseURL: "https://ghostdrop-ab911-default-rtdb.firebaseio.com",
-  projectId: "ghostdrop-ab911",
-  storageBucket: "ghostdrop-ab911.firebasestorage.app",
-  messagingSenderId: "174231153154",
-  appId: "1:174231153154:web:aebb4aea2db45a8da1d51b"
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
 const app = initializeApp(firebaseConfig);

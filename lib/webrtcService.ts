@@ -11,14 +11,11 @@ const RESUME_BELOW = 1 * 1024 * 1024; // ...and carry on once that has drained b
 // on Wi-Fi) usually can't reach each other directly. A TURN server relays the
 // traffic for them. Without a working one, those connections fail.
 //
-// Set these in Vercel (Project > Settings > Environment Variables) and redeploy:
-//   NEXT_PUBLIC_METERED_USERNAME
-//   NEXT_PUBLIC_METERED_PASSWORD
-// Hostnames below are the ones Metered documents (global.relay.metered.ca).
-const TURN_USERNAME = process.env.NEXT_PUBLIC_METERED_USERNAME;
-const TURN_PASSWORD = process.env.NEXT_PUBLIC_METERED_PASSWORD;
-
-const iceServers: RTCIceServer[] = [
+// The TURN username and password are NOT stored in this code or in the browser
+// bundle. When the page loads, we ask our own server route
+// (/api/turn-credentials) for an expiring credential. The permanent secret
+// lives only on the server (METERED_APP_NAME / METERED_SECRET_KEY).
+const STUN_SERVERS: RTCIceServer[] = [
   {
     urls: [
       "stun:stun.relay.metered.ca:80",
@@ -28,29 +25,94 @@ const iceServers: RTCIceServer[] = [
   },
 ];
 
-if (TURN_USERNAME && TURN_PASSWORD) {
-  iceServers.push({
-    urls: [
-      "turn:global.relay.metered.ca:80",
-      "turn:global.relay.metered.ca:80?transport=tcp",
-      "turn:global.relay.metered.ca:443",
-      "turns:global.relay.metered.ca:443?transport=tcp", // TLS on 443: gets through strict firewalls
-    ],
-    username: TURN_USERNAME,
-    credential: TURN_PASSWORD,
-  });
-} else {
-  // Don't crash: browsers refuse to start a connection if a TURN entry has no credentials.
-  console.warn(
-    "GhostDrop: TURN credentials are missing (NEXT_PUBLIC_METERED_USERNAME / NEXT_PUBLIC_METERED_PASSWORD). " +
-    "Connections between devices on different networks will probably fail."
-  );
+const CREDENTIALS_TIMEOUT_MS = 8_000;           // the server may need a moment to set up a credential
+const MAX_CLIENT_CACHE_MS = 30 * 60_000;         // reuse a fetched credential for up to 30 minutes
+const MAX_RETRIES = 5;                           // how many times to re-ask while the server activates one
+
+let cachedConfig: { config: RTCConfiguration; expiresAt: number } | null = null;
+let inFlight: Promise<RTCConfiguration> | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryCount = 0;
+
+// Without TURN, devices on the same network can still connect; others probably can't.
+function stunOnlyConfig(): RTCConfiguration {
+  return { iceServers: STUN_SERVERS, iceCandidatePoolSize: 10 };
 }
 
-const servers: RTCConfiguration = {
-  iceServers,
-  iceCandidatePoolSize: 10,
-};
+// A brand-new relay credential needs a couple of minutes before it works. While
+// the server waits for that, we retry quietly in the background so the NEXT
+// connection gets the relay.
+function scheduleRetry(seconds: number) {
+  if (retryTimer || retryCount >= MAX_RETRIES) return;
+  retryCount += 1;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void getRtcConfig();
+  }, (Math.max(5, seconds) + 2) * 1000);
+}
+
+async function fetchRtcConfig(): Promise<RTCConfiguration> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CREDENTIALS_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/turn-credentials", {
+      method: "POST",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (res.status === 202) {
+      const { retryAfterSeconds } = await res.json().catch(() => ({ retryAfterSeconds: 60 }));
+      console.info(`GhostDrop: relay is still being activated, retrying in ~${retryAfterSeconds}s. Using direct connection only for now.`);
+      scheduleRetry(typeof retryAfterSeconds === "number" ? retryAfterSeconds : 60);
+      return stunOnlyConfig();
+    }
+    if (!res.ok) throw new Error(`status ${res.status}`);
+
+    const data = await res.json();
+    if (!Array.isArray(data.iceServers) || data.iceServers.length === 0) {
+      throw new Error("no relay servers in response");
+    }
+
+    const config: RTCConfiguration = {
+      iceServers: [...STUN_SERVERS, ...data.iceServers],
+      iceCandidatePoolSize: 10,
+    };
+    const serverTtlMs = (typeof data.ttlSeconds === "number" ? data.ttlSeconds : 3600) * 1000;
+    cachedConfig = { config, expiresAt: Date.now() + Math.min(serverTtlMs, MAX_CLIENT_CACHE_MS) };
+    retryCount = 0;
+    return config;
+  } catch (e) {
+    console.warn(
+      "GhostDrop: could not get TURN credentials (" + (e instanceof Error ? e.message : e) + "). " +
+      "Connections between devices on different networks will probably fail."
+    );
+    return stunOnlyConfig();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Returns the connection settings, including a relay credential when the server
+ * has one ready. Never throws: if there is none we fall back to STUN only, so
+ * same-network transfers keep working.
+ */
+async function getRtcConfig(): Promise<RTCConfiguration> {
+  if (cachedConfig && cachedConfig.expiresAt > Date.now()) return cachedConfig.config;
+  if (!inFlight) {
+    inFlight = fetchRtcConfig().finally(() => {
+      inFlight = null;
+    });
+  }
+  return inFlight;
+}
+
+// Ask for a credential as soon as the page loads, well before anyone starts a
+// transfer, so it has time to become active.
+if (typeof window !== "undefined") {
+  void getRtcConfig();
+}
 
 let pc: RTCPeerConnection | null = null;
 let dataChannel: RTCDataChannel | null = null;
@@ -380,6 +442,7 @@ export const createRoom = async (
   onConnectionHealth?: (health: ConnectionHealth) => void,
   onProgress?: (p: TransferProgress) => void
 ) => {
+  const servers = await getRtcConfig();
   stopWatching?.();
   if (pc) pc.close();
   pendingCandidates = [];
@@ -453,6 +516,7 @@ export const joinRoom = async (
   const roomSnapshot = await get(roomRef);
   if (!roomSnapshot.exists()) throw new Error("Room not found");
 
+  const servers = await getRtcConfig();
   stopWatching?.();
   if (pc) pc.close();
   pendingCandidates = [];

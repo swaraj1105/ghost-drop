@@ -179,9 +179,11 @@ Open [http://localhost:3000](http://localhost:3000).
 }
 ```
 
-4. Register a web app in the project settings and paste its config into [`lib/firebase.ts`](lib/firebase.ts). The file currently holds the config of the hosted GhostDrop project, so replace it if you fork.
+4. Register a web app in the project settings (**Project settings → General → Your apps → Web**). Firebase shows a config object with seven values. Put each one into an environment variable (see [Environment variables](#environment-variables) below). `lib/firebase.ts` reads them, so you never edit that file.
 
-> Firebase web config values are public identifiers, not secrets. The rules above are what protect your database. Do not use the default "any signed-in user can read and write everything" rules: Firebase will warn you that they are insecure.
+> Firebase web config values are public identifiers, not secrets. They are meant to be sent to the browser, which is why their names start with `NEXT_PUBLIC_`. The rules above are what protect your database. Do not use the default "any signed-in user can read and write everything" rules: Firebase will warn you that they are insecure.
+>
+> As an extra layer, open **Google Cloud Console → APIs & Services → Credentials**, click your Firebase browser key, and under **Application restrictions** choose **Websites**. Add your own domain (and `localhost` while developing) so the key only works from your site.
 
 ### TURN setup (needed across different networks)
 
@@ -204,9 +206,18 @@ To check that it works, open the browser console on one device and start a trans
 
 ## Environment variables
 
-Create a `.env.local` file in the project root:
+Create a `.env.local` file in the project root (it is not in the repository, so you create it yourself):
 
 ```env
+# Firebase web config: copy the seven values from Firebase → Project settings → Your apps
+NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_DATABASE_URL=https://your-project-default-rtdb.firebaseio.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
+NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
+
 # Hugging Face (picture backup provider)
 HF_API_KEY=your_huggingface_api_key
 
@@ -217,6 +228,23 @@ TURN_PASSWORD=your_metered_turn_password
 
 | Variable | Where it is used | Purpose |
 | --- | --- | --- |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | Browser (public) | Firebase web config. Required: without all seven Firebase values the app cannot start. |
+| `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | Browser (public) | Firebase web config. |
+| `NEXT_PUBLIC_FIREBASE_DATABASE_URL` | Browser (public) | Firebase web config. Points at your Realtime Database. |
+| `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | Browser (public) | Firebase web config. |
+| `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | Browser (public) | Firebase web config. |
+| `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | Browser (public) | Firebase web config. |
+| `NEXT_PUBLIC_FIREBASE_APP_ID` | Browser (public) | Firebase web config. |
+| `HF_API_KEY` | Server only | Authenticates the Hugging Face backup request. If unset, that step is skipped. |
+| `TURN_USERNAME` | Server only | Your Metered TURN credential username. If missing, devices on different networks will probably fail to connect. |
+| `TURN_PASSWORD` | Server only | Your Metered TURN credential password. Never expose it to the browser. |
+| `METERED_RELAY_HOST` | Server only | Optional. Defaults to `global.relay.metered.ca`. On the free plan you may need `standard.relay.metered.ca`. |
+
+**On Vercel:** add them under **Project → Settings → Environment Variables**, tick **Production** and **Preview** (and **Development** if you use `vercel dev`), then **redeploy**. Vercel only reads variables when it builds, so a change does nothing until the next deployment. This matters most for the `NEXT_PUBLIC_` values, which are written into the site's JavaScript at build time.
+
+> **Never commit `.env.local`.** It is already in `.gitignore`, which also ignores every `.env*` file. Only the `NEXT_PUBLIC_FIREBASE_*` values are meant to reach the browser. `HF_API_KEY`, `TURN_USERNAME` and `TURN_PASSWORD` are secrets: keep them on the server and never start their names with `NEXT_PUBLIC_`.
+
+--- | --- | --- |
 | `HF_API_KEY` | Server only | Authenticates the Hugging Face backup request. If unset, that step is skipped. |
 | `TURN_USERNAME` | Server only | Your Metered TURN credential username. If missing, devices on different networks will probably fail to connect. |
 | `TURN_PASSWORD` | Server only | Your Metered TURN credential password. Never expose it to the browser. |

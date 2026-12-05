@@ -134,11 +134,6 @@ export function StegScreen(p: StegScreenProps) {
             </>
           )}
           {p.scanOverlay}
-          {p.selectedImage && encode && (
-            <span className="absolute bottom-3 left-3 rounded-pill border-2 border-dashed border-ripple-teal bg-ripple-mint px-3 py-1 text-sm">
-              Message hides in here
-            </span>
-          )}
         </div>
       </label>
       {p.selectedImage && p.fileName && (

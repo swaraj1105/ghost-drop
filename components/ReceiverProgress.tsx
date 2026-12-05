@@ -94,9 +94,10 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 rounded-pill py-1 text-sm font-bold underline-offset-4 hover:underline"
+          aria-label="Close connection"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill py-2.5 text-sm font-bold underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Close connection
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> Close<span className="hidden min-[360px]:inline">&nbsp;connection</span>
         </button>
         <span role="status" className="rounded-pill bg-ripple-teal px-4 py-1.5 text-sm font-bold text-white">
           Connected
@@ -142,7 +143,7 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
       {active && progress && (
         <div className="mt-6">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate font-bold">{progress.name}</p>
+            <p className="min-w-0 break-words font-bold [overflow-wrap:anywhere]">{progress.name}</p>
             <p className="shrink-0 font-bold">{pct}%</p>
           </div>
           <div
@@ -168,8 +169,9 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
         <ul className="mt-6 space-y-3">
           {files.map((file, i) => (
             <li key={`${file.name}-${i}`} className="flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate">
-                <span className="font-semibold">{file.name}</span> <span className="font-bold">Picked up</span>
+              <p className="min-w-0">
+                <span className="block font-semibold [overflow-wrap:anywhere]">{file.name}</span>
+                <span className="block text-sm font-bold">Picked up</span>
               </p>
               <button type="button" onClick={() => onSave(file)} aria-label={`Save ${file.name}`} className={savePill}>
                 Save

@@ -20,7 +20,7 @@ type ReceiverCodeProps = {
 
 const CELLS = 6
 const pill =
-  "inline-flex h-14 w-full items-center justify-center gap-2 rounded-pill px-6 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+  "inline-flex h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-pill px-4 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 
 /**
  * Receiver "Got a code?" screen. One real <input> sits invisibly over six round cells,
@@ -48,9 +48,10 @@ export function ReceiverCode({ code, onCodeChange, onSubmit, onScan, onClose, li
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 rounded-pill py-1 text-sm font-bold underline-offset-4 hover:underline"
+          aria-label="Close connection"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill py-2.5 text-sm font-bold underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Close connection
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> Close<span className="hidden min-[360px]:inline">&nbsp;connection</span>
         </button>
       </div>
 

@@ -20,7 +20,7 @@ type SenderWaitingProps = {
 }
 
 const pill =
-  "inline-flex h-14 items-center justify-center gap-2 rounded-pill px-6 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+  "inline-flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-pill px-4 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 
 /** Sender "waiting for the other device" screen. Presentation only: all behaviour comes in as props. */
 export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning, onCopy, onShare, onClose }: SenderWaitingProps) {
@@ -45,9 +45,10 @@ export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning,
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 rounded-pill py-1 text-sm font-bold text-ripple-ink underline-offset-4 hover:underline"
+          aria-label="Close connection"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill py-2.5 text-sm font-bold text-ripple-ink underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Close connection
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> Close<span className="hidden min-[360px]:inline">&nbsp;connection</span>
         </button>
         <p role="status" className="max-w-[9rem] text-right text-sm font-bold leading-snug">
           {ready ? "Waiting for the other device" : "Opening a room…"}

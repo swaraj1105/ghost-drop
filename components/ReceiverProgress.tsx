@@ -26,6 +26,8 @@ type ReceiverProgressProps = {
 }
 
 const MB = 1024 * 1024
+/** More than this many files and the list moves into a scroll box. */
+const LIST_BOX_FROM = 2
 
 /** One line, always: a long name is cut in the middle so the extension (.pdf) stays visible. Display only. */
 function FileName({ name, className }: { name: string; className?: string }) {
@@ -111,7 +113,7 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
           aria-label="Close connection"
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill py-2.5 text-sm font-bold underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> Close<span className="hidden min-[360px]:inline">&nbsp;connection</span>
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> <span>Close<span className="hidden min-[360px]:inline"> connection</span></span>
         </button>
         <span role="status" className="rounded-pill bg-ripple-teal px-4 py-1.5 text-sm font-bold text-white">
           Connected
@@ -180,19 +182,37 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
       )}
 
       {files.length > 0 && (
-        <ul className="mt-6 space-y-3">
-          {files.map((file, i) => (
-            <li key={`${file.name}-${i}`} className="flex items-center justify-between gap-3">
-              <p className="min-w-0">
-                <FileName name={file.name} className="font-semibold" />
-                <span className="block text-sm font-bold">Picked up</span>
-              </p>
-              <button type="button" onClick={() => onSave(file)} aria-label={`Save ${file.name}`} className={savePill}>
-                Save
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-6">
+          {files.length > LIST_BOX_FROM && (
+            <h3 className="mb-2 text-sm font-bold">Picked up ({files.length})</h3>
+          )}
+          {/* Newest first. From 3 files on, the list lives in its own scroll box (about 4 rows tall, shorter on short screens). */}
+          <ul
+            {...(files.length > LIST_BOX_FROM
+              ? { tabIndex: 0, role: "region", "aria-label": `Picked up files, ${files.length} in total, newest first` }
+              : {})}
+            className={
+              files.length > LIST_BOX_FROM
+                ? "max-h-[min(17rem,38vh)] space-y-3 overflow-y-auto overscroll-contain rounded-field border-2 border-ripple-mint-deep p-3 [scrollbar-color:var(--color-ripple-teal)_transparent] [scrollbar-width:thin]"
+                : "space-y-3"
+            }
+          >
+            {files
+              .map((file, i) => ({ file, i }))
+              .reverse()
+              .map(({ file, i }) => (
+                <li key={`${file.name}-${i}`} className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 flex-1">
+                    <FileName name={file.name} className="font-semibold" />
+                    <span className="block text-sm font-bold">Picked up</span>
+                  </p>
+                  <button type="button" onClick={() => onSave(file)} aria-label={`Save ${file.name}`} className={savePill}>
+                    Save
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </div>
       )}
 
       <p className="mt-auto pt-10 text-base">Keep this page open until every file arrives.</p>

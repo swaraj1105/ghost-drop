@@ -51,7 +51,7 @@ export function ReceiverCode({ code, onCodeChange, onSubmit, onScan, onClose, li
           aria-label="Close connection"
           className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill py-2.5 text-sm font-bold underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> Close<span className="hidden min-[360px]:inline">&nbsp;connection</span>
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" /> <span>Close<span className="hidden min-[360px]:inline"> connection</span></span>
         </button>
       </div>
 

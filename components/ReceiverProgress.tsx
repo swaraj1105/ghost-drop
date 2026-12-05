@@ -27,6 +27,20 @@ type ReceiverProgressProps = {
 
 const MB = 1024 * 1024
 
+/** One line, always: a long name is cut in the middle so the extension (.pdf) stays visible. Display only. */
+function FileName({ name, className }: { name: string; className?: string }) {
+  const dot = name.lastIndexOf(".")
+  const hasExt = dot > 0 && name.length - dot <= 8
+  const base = hasExt ? name.slice(0, dot) : name
+  const ext = hasExt ? name.slice(dot) : ""
+  return (
+    <span className={`flex min-w-0 ${className ?? ""}`} title={name}>
+      <span className="truncate">{base}</span>
+      {ext && <span className="shrink-0">{ext}</span>}
+    </span>
+  )
+}
+
 function formatSpeed(bytesPerSec: number) {
   return bytesPerSec >= MB ? `${(bytesPerSec / MB).toFixed(1)} MB/s` : `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`
 }
@@ -143,7 +157,7 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
       {active && progress && (
         <div className="mt-6">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="min-w-0 break-words font-bold [overflow-wrap:anywhere]">{progress.name}</p>
+            <FileName name={progress.name} className="font-bold" />
             <p className="shrink-0 font-bold">{pct}%</p>
           </div>
           <div
@@ -170,7 +184,7 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
           {files.map((file, i) => (
             <li key={`${file.name}-${i}`} className="flex items-center justify-between gap-3">
               <p className="min-w-0">
-                <span className="block font-semibold [overflow-wrap:anywhere]">{file.name}</span>
+                <FileName name={file.name} className="font-semibold" />
                 <span className="block text-sm font-bold">Picked up</span>
               </p>
               <button type="button" onClick={() => onSave(file)} aria-label={`Save ${file.name}`} className={savePill}>

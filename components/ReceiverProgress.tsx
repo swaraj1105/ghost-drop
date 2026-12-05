@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, Check } from "lucide-react"
 import { Ripples } from "@/components/Ripples"
 import { ProgressRing } from "@/components/ProgressRing"
+import { FileName } from "@/components/FileName"
 
 type Progress = {
   name: string
@@ -28,20 +29,6 @@ type ReceiverProgressProps = {
 const MB = 1024 * 1024
 /** More than this many files and the list moves into a scroll box. */
 const LIST_BOX_FROM = 2
-
-/** One line, always: a long name is cut in the middle so the extension (.pdf) stays visible. Display only. */
-function FileName({ name, className }: { name: string; className?: string }) {
-  const dot = name.lastIndexOf(".")
-  const hasExt = dot > 0 && name.length - dot <= 8
-  const base = hasExt ? name.slice(0, dot) : name
-  const ext = hasExt ? name.slice(dot) : ""
-  return (
-    <span className={`flex min-w-0 ${className ?? ""}`} title={name}>
-      <span className="truncate">{base}</span>
-      {ext && <span className="shrink-0">{ext}</span>}
-    </span>
-  )
-}
 
 function formatSpeed(bytesPerSec: number) {
   return bytesPerSec >= MB ? `${(bytesPerSec / MB).toFixed(1)} MB/s` : `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`

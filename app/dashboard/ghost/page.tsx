@@ -6,6 +6,8 @@ import { motion, useMotionTemplate, useMotionValue } from "framer-motion";
 import { SenderWaiting } from "@/components/SenderWaiting";
 import { ReceiverCode } from "@/components/ReceiverCode";
 import { ReceiverProgress } from "@/components/ReceiverProgress";
+import { StegScreen } from "@/components/StegScreen";
+import { ImageScanner } from "@/components/ImageScanner";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import { 
@@ -123,38 +125,6 @@ function ScrambleText({ text, className }: { text: string, className?: string })
   }, [text]);
 
   return <span className={className}>{displayText}</span>;
-}
-
-function ImageScanner({ isScanning }: { isScanning: boolean }) {
-  if (!isScanning) return null;
-
-  return (
-    <div className="absolute inset-0 pointer-events-none z-20 overflow-hidden rounded-2xl">
-      <motion.div
-        initial={{ top: "-10%" }}
-        animate={{ top: "110%" }}
-        transition={{ 
-          duration: 2, 
-          ease: "linear", 
-          repeat: Infinity,
-          repeatDelay: 0.5 
-        }}
-        className="absolute left-0 right-0 h-1 bg-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.8)] z-20"
-      />
-      <motion.div 
-        initial={{ top: "-10%", opacity: 0 }}
-        animate={{ top: "110%", opacity: [0, 0.3, 0] }}
-        transition={{ 
-          duration: 2, 
-          ease: "linear", 
-          repeat: Infinity,
-          repeatDelay: 0.5 
-        }}
-        className="absolute left-0 right-0 h-24 bg-gradient-to-t from-emerald-500/30 to-transparent z-10"
-      />
-      <div className="absolute inset-0 bg-[linear-gradient(rgba(16,185,129,0.1)_1px,transparent_1px),linear-gradient(90deg,rgba(16,185,129,0.1)_1px,transparent_1px)] bg-[size:20px_20px] opacity-20" />
-    </div>
-  );
 }
 
 // --- 1. MAIN LOGIC COMPONENT ---
@@ -978,130 +948,29 @@ function GhostContent() {
 
           {/* --- STEGANOGRAPHY TAB --- */}
           {activeTab === "STEGANOGRAPHY" && (
-             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-neutral-900/40 border border-white/10 rounded-3xl overflow-hidden backdrop-blur-md">
-               <div className="border-b border-white/5 px-6 py-4 flex gap-6">
-                 <button onClick={() => { setStegMode("ENCODE"); setSelectedImage(null); setFileName("") }} className={`text-sm font-bold transition-colors ${stegMode === "ENCODE" ? "text-indigo-400" : "text-neutral-500 hover:text-white"}`}>HIDE MESSAGE</button>
-                 <button onClick={() => { setStegMode("DECODE"); setSelectedImage(null); setFileName("") }} className={`text-sm font-bold transition-colors ${stegMode === "DECODE" ? "text-indigo-400" : "text-neutral-500 hover:text-white"}`}>REVEAL MESSAGE</button>
-               </div>
-               
-               <div className="p-6 md:p-8 grid md:grid-cols-2 gap-12">
-                 <div className="space-y-6">
-                   
-                   {/* 1. SOURCE SELECTION TOGGLE */}
-                   {stegMode === "ENCODE" && (
-                      <div className="flex gap-2 p-1 bg-black/40 rounded-lg w-fit border border-white/5">
-                          <button 
-                            onClick={() => setImageSource("UPLOAD")}
-                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all ${imageSource === "UPLOAD" ? "bg-neutral-700 text-white" : "text-neutral-500 hover:text-neutral-300"}`}
-                          >
-                            UPLOAD FILE
-                          </button>
-                          <button 
-                            onClick={() => setImageSource("GENERATE")}
-                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all flex items-center gap-1 ${imageSource === "GENERATE" ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/20" : "text-neutral-500 hover:text-neutral-300"}`}
-                          >
-                            <Sparkles size={12} /> AI GENERATE
-                          </button>
-                      </div>
-                   )}
-
-                   {/* 2. IMAGE INPUT AREA */}
-                   <div className="space-y-3">
-                     <label className="text-xs font-bold text-neutral-500 uppercase tracking-wider">{stegMode === "ENCODE" ? "Source Image" : "Image with Message"}</label>
-                     
-                     {/* OPTION A: UPLOAD */}
-                     {(imageSource === "UPLOAD" || stegMode === "DECODE") && (
-                        <div className="relative group h-48">
-                            <input type="file" accept="image/*" onChange={handleStegUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"/>
-                            <div className={`border border-dashed rounded-2xl h-full flex items-center justify-center text-center transition-all overflow-hidden relative ${selectedImage ? "border-indigo-500/50 bg-indigo-500/5" : "border-white/10 bg-neutral-900/50 hover:bg-neutral-800/50"}`}>
-                                <ImageScanner isScanning={isImageScanning} />
-                                {selectedImage ? (
-                                    <div className="flex flex-col items-center gap-2 relative z-10">
-                                        <img src={selectedImage} className="h-24 w-auto rounded-lg object-contain opacity-80" />
-                                        <span className="text-xs font-medium text-white bg-black/50 px-2 py-1 rounded">{fileName}</span>
-                                    </div> 
-                                ) : (
-                                    <div className="flex flex-col items-center gap-2 text-neutral-500 relative z-10">
-                                        <Upload className="w-8 h-8 mb-2" /><span className="text-sm font-medium">Drop image here</span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                     )}
-
-                     {/* OPTION B: AI GENERATE */}
-                     {stegMode === "ENCODE" && imageSource === "GENERATE" && (
-                         <div className="bg-neutral-900/50 border border-white/10 rounded-2xl p-4 space-y-3 h-48 flex flex-col justify-center">
-                            <div className="relative">
-                                <input 
-                                    type="text" 
-                                    value={aiPrompt}
-                                    onChange={(e) => setAiPrompt(e.target.value)}
-                                    placeholder="Enter prompt (e.g. Cyberpunk City)..."
-                                    className="w-full bg-black/50 border border-white/10 rounded-lg p-3 pr-10 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                                />
-                                <button onClick={randomizePrompt} className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-indigo-400 transition-colors" title="Randomize Prompt">
-                                    <RefreshCw size={14} />
-                                </button>
-                            </div>
-                            <button 
-                                onClick={generateAiImage}
-                                disabled={isGenerating || !aiPrompt}
-                                className={`w-full py-2 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 ${isGenerating ? "bg-neutral-800 text-neutral-500" : "bg-indigo-600 hover:bg-indigo-500 text-white"}`}
-                            >
-                                {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                                {isGenerating ? "Generating..." : "Generate Cover Image"}
-                            </button>
-                         </div>
-                     )}
-                   </div>
-
-                   {/* 3. SECRET PAYLOAD INPUT */}
-                   {stegMode === "ENCODE" && (
-                     <div className="space-y-3">
-                       <label className="text-xs font-bold text-neutral-500 uppercase tracking-wider">Secret Message</label>
-                       <textarea 
-                           value={secretMessage} 
-                           onChange={(e) => setSecretMessage(e.target.value)} 
-                           placeholder="Enter secret text..." 
-                           className="w-full bg-neutral-900/50 border border-white/10 rounded-xl p-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50 min-h-[120px]" 
-                       />
-                     </div>
-                   )}
-                   
-                   {/* ACTION BUTTON */}
-                   <button onClick={processSteganography} disabled={isProcessing || !selectedImage} className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${isProcessing || !selectedImage ? "bg-neutral-800 text-neutral-500 cursor-not-allowed border border-white/5" : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg"}`}>
-                     {isProcessing ? <Zap className="w-4 h-4 animate-spin" /> : stegMode === "ENCODE" ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
-                     {isProcessing ? "PROCESSING..." : stegMode === "ENCODE" ? "HIDE MESSAGE & DOWNLOAD" : "REVEAL MESSAGE"}
-                   </button>
-                 </div>
-                 
-                 {/* RESULT DISPLAY */}
-                 <div className="relative bg-neutral-950/50 rounded-2xl border border-white/5 p-6 flex flex-col items-center justify-center min-h-[300px]">
-                   {decodedMessage ? (
-                     <div className="w-full animate-in zoom-in-95 duration-300">
-                       <div className="flex items-center justify-between mb-4">
-                         <div className="flex items-center gap-2 text-emerald-500"><ScanLine className="w-5 h-5" /><span className="text-sm font-bold">REVEALED MESSAGE</span></div>
-                       </div>
-                       <div className="bg-neutral-900 border border-emerald-500/30 rounded-xl p-6 shadow-[0_0_30px_rgba(16,185,129,0.1)] relative overflow-hidden group/code">
-                          <button onClick={copyDecodedText} className="absolute top-3 right-3 p-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 rounded-lg transition-colors z-20 opacity-0 group-hover/code:opacity-100">
-                             {isDecodedCopied ? <Check size={16} /> : <Copy size={16} />}
-                          </button>
-                          <div className="absolute inset-0 bg-emerald-500/5 pointer-events-none" />
-                          <p className="text-emerald-400 text-lg leading-relaxed font-mono relative z-10 break-words">
-                              <ScrambleText text={decodedMessage} />
-                          </p>
-                       </div>
-                     </div>
-                   ) : (
-                     <div className="text-center opacity-40 max-w-xs">
-                        <Terminal className="w-16 h-16 text-neutral-500 mx-auto mb-4" />
-                        <p className="text-sm text-neutral-500">Awaiting decryption sequence...</p>
-                     </div>
-                   )}
-                 </div>
-               </div>
-             </motion.div>
+            <StegScreen
+              mode={stegMode}
+              onModeChange={(m) => { setStegMode(m); setSelectedImage(null); setFileName("") }}
+              imageSource={imageSource}
+              onImageSourceChange={setImageSource}
+              selectedImage={selectedImage}
+              fileName={fileName}
+              onUpload={handleStegUpload}
+              message={secretMessage}
+              onMessageChange={setSecretMessage}
+              aiPrompt={aiPrompt}
+              onAiPromptChange={setAiPrompt}
+              onRandomizePrompt={randomizePrompt}
+              onGenerate={generateAiImage}
+              isGenerating={isGenerating}
+              isProcessing={isProcessing}
+              scanOverlay={<ImageScanner isScanning={isImageScanning} />}
+              onSubmit={processSteganography}
+              decodedMessage={decodedMessage}
+              revealedContent={<ScrambleText text={decodedMessage} />}
+              isDecodedCopied={isDecodedCopied}
+              onCopyDecoded={copyDecodedText}
+            />
           )}
         </main>
       </div>

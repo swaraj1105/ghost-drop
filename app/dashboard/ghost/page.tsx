@@ -4,6 +4,7 @@ import React, { useState, useRef, ChangeEvent, useEffect, Suspense } from "react
 import { useSearchParams } from "next/navigation";
 import { motion, useMotionTemplate, useMotionValue } from "framer-motion"; 
 import { SenderWaiting } from "@/components/SenderWaiting";
+import { ReceiverCode } from "@/components/ReceiverCode";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import { 
@@ -951,7 +952,18 @@ function GhostContent() {
               )}
 
               {/* --- RECEIVER UI --- */}
-              {transferMode === "RECEIVE" && (
+              {transferMode === "RECEIVE" && !isConnected && (
+                <ReceiverCode
+                  code={roomId}
+                  onCodeChange={setRoomId}
+                  onSubmit={() => tuneFrequency()}
+                  onScan={() => setIsScanning(true)}
+                  onClose={() => handleDisconnect(false)}
+                  linkWarning={linkWarning}
+                  status={/^(Connecting|Connection Failed)/.test(status) ? status : ""}
+                />
+              )}
+              {transferMode === "RECEIVE" && isConnected && (
                   <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="bg-neutral-900/40 border border-white/10 rounded-3xl p-8 backdrop-blur-md max-w-xl mx-auto min-h-[500px] flex flex-col relative overflow-hidden">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 relative z-10">
                         <button 
@@ -971,30 +983,7 @@ function GhostContent() {
                         </div>
                     )}
 
-                    {!isConnected ? (
-                        <div className="flex-1 flex flex-col items-center justify-center space-y-6 animate-in fade-in relative z-10">
-                            <div className="text-center">
-                                <h2 className="text-2xl font-bold text-white">Receive Files</h2>
-                                <p className="text-neutral-500 text-sm mt-2">Enter the 6-digit access code.</p>
-                            </div>
-                            
-                            <div className="w-full space-y-4">
-                                <div className="relative">
-                                  <input 
-                                    type="text" 
-                                    placeholder="000 000" 
-                                    autoComplete="off"
-                                    autoCorrect="off"
-                                    onChange={(e) => setRoomId(e.target.value)} 
-                                    value={roomId} 
-                                    className="w-full bg-neutral-950/80 border border-white/10 rounded-xl p-4 text-center text-2xl tracking-[0.5em] font-mono text-white focus:outline-none focus:border-violet-500 transition-all placeholder:text-neutral-800" 
-                                   />
-                                  <button onClick={() => setIsScanning(true)} className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-violet-400 transition-colors border border-white/10"><QrCode size={20} /></button>
-                                </div>
-                                <button onClick={() => tuneFrequency()} className="w-full bg-violet-600 hover:bg-violet-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-violet-900/20 flex items-center justify-center gap-2"><Zap className="w-4 h-4 fill-current" /> CONNECT</button>
-                            </div>
-                        </div>
-                    ) : (
+                    {isConnected && (
                         <div className="flex-1 flex flex-col animate-in slide-in-from-bottom-4 duration-500 relative z-10">
                             <div className="flex items-center justify-between mb-4 pb-4 border-b border-white/5">
                                 <h3 className="text-white font-bold flex items-center gap-2"><Download className="text-emerald-500" size={18}/> Incoming Stream</h3>

@@ -3,7 +3,7 @@
 import React, { useState, useRef, ChangeEvent, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, useMotionTemplate, useMotionValue } from "framer-motion"; 
-import QRCode from "react-qr-code"; 
+import { SenderWaiting } from "@/components/SenderWaiting";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import { 
@@ -872,7 +872,19 @@ function GhostContent() {
               )}
 
               {/* --- SENDER UI --- */}
-              {transferMode === "SEND" && (
+              {transferMode === "SEND" && !isConnected && (
+                <SenderWaiting
+                  roomId={roomId}
+                  qrRef={qrRef}
+                  fileCount={fileQueue.length}
+                  isCopied={isCopied}
+                  linkWarning={linkWarning}
+                  onCopy={copyToClipboard}
+                  onShare={handleShare}
+                  onClose={() => handleDisconnect(false)}
+                />
+              )}
+              {transferMode === "SEND" && isConnected && (
                 <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="bg-neutral-900/40 border border-white/10 rounded-3xl p-8 backdrop-blur-md min-h-[600px] flex flex-col relative overflow-hidden">
                     <div className="flex items-center justify-between mb-6 relative z-10">
                         <button onClick={() => handleDisconnect(false)} className="flex items-center text-xs font-bold text-neutral-500 hover:text-white transition-colors uppercase tracking-wider"><ArrowLeft className="w-4 h-4 mr-1" /> Close Connection</button>
@@ -881,25 +893,6 @@ function GhostContent() {
                     {linkWarning && (
                         <div className="mb-6 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-mono relative z-10">
                             {linkWarning}
-                        </div>
-                    )}
-
-                    {!isConnected && (
-                        <div className="flex-1 flex flex-col items-center justify-center space-y-8 animate-in fade-in relative z-10">
-                            <h2 className="text-2xl font-bold text-white animate-pulse">Waiting for someone to connect...</h2>
-                            {roomId && (
-                                <div ref={qrRef} className="bg-white p-4 rounded-2xl shadow-[0_0_40px_rgba(99,102,241,0.2)]">
-                                    <QRCode value={roomId} size={180} />
-                                </div>
-                            )}
-                            
-                            <div className="flex items-center gap-4 w-full max-w-sm">
-                                <button onClick={copyToClipboard} className="flex-1 group flex items-center justify-between bg-neutral-950/80 px-6 py-4 rounded-xl border border-white/10 hover:border-indigo-500/50 hover:bg-indigo-500/10 transition-all cursor-pointer">
-                                  <span className="text-2xl font-mono tracking-widest text-indigo-400 font-bold drop-shadow-[0_0_10px_rgba(99,102,241,0.5)]">{roomId}</span>
-                                  <div className="text-neutral-600 group-hover:text-indigo-400 transition-colors">{isCopied ? <Check size={20} /> : <Copy size={20} />}</div>
-                                </button>
-                                <button onClick={handleShare} className="p-4 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white shadow-lg shadow-indigo-500/20 transition-all border border-indigo-400/50"><Share2 size={24} /></button>
-                            </div>
                         </div>
                     )}
 

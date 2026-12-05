@@ -63,7 +63,7 @@ export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning,
       <div className="my-6 flex flex-1 items-center justify-center">
         <div className="w-[68%] [container-type:inline-size]">
           <Ripples state="waiting">
-            <span aria-hidden="true" className="font-display text-[17cqw] font-extrabold leading-[1.05] tracking-tight">
+            <span aria-hidden="true" className="font-display text-[10.5cqw] font-extrabold leading-[1.1]">
               {first}
               <br />
               {second}

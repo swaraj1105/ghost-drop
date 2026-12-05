@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { motion, useMotionTemplate, useMotionValue } from "framer-motion"; 
 import { SenderWaiting } from "@/components/SenderWaiting";
 import { ReceiverCode } from "@/components/ReceiverCode";
+import { ReceiverProgress } from "@/components/ReceiverProgress";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import { 
@@ -964,71 +965,13 @@ function GhostContent() {
                 />
               )}
               {transferMode === "RECEIVE" && isConnected && (
-                  <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="bg-neutral-900/40 border border-white/10 rounded-3xl p-8 backdrop-blur-md max-w-xl mx-auto min-h-[500px] flex flex-col relative overflow-hidden">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 relative z-10">
-                        <button 
-                            onClick={() => handleDisconnect(false)} 
-                            className="self-start flex items-center text-xs font-bold text-neutral-500 hover:text-white transition-colors uppercase tracking-wider"
-                        >
-                            <ArrowLeft className="w-4 h-4 mr-1" /> Close Connection
-                        </button>
-                        <p className="text-violet-400 font-mono text-xs animate-pulse break-words text-left md:text-right">
-                            {status}
-                        </p>
-                    </div>
-
-                    {linkWarning && (
-                        <div className="mb-6 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-mono relative z-10">
-                            {linkWarning}
-                        </div>
-                    )}
-
-                    {isConnected && (
-                        <div className="flex-1 flex flex-col animate-in slide-in-from-bottom-4 duration-500 relative z-10">
-                            <div className="flex items-center justify-between mb-4 pb-4 border-b border-white/5">
-                                <h3 className="text-white font-bold flex items-center gap-2"><Download className="text-emerald-500" size={18}/> Incoming Stream</h3>
-                                <span className="text-xs font-mono text-neutral-500">{receivedFiles.length} FILES</span>
-                            </div>
-
-                            {receiveProgress && (
-                                <div className="mb-4 space-y-2">
-                                    {receiveProgress.error ? (
-                                        <div className="px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-sm">
-                                            {receiveProgress.name}: {receiveProgress.error}
-                                        </div>
-                                    ) : (
-                                        <ProgressBar label={`Receiving: ${receiveProgress.name}`} done={receiveProgress.done} total={receiveProgress.total} accent="emerald" />
-                                    )}
-                                    {receiveProgress.mode === "memory" && receiveProgress.total > 500 * 1024 * 1024 && !receiveProgress.error && (
-                                        <p className="text-xs text-neutral-500">This browser keeps incoming files in memory, so a file this large may fail. A recent Chrome or Edge handles big files best.</p>
-                                    )}
-                                    <p className="text-xs text-neutral-500">Keep this page open until the file arrives.</p>
-                                </div>
-                            )}
-
-                            <div className="flex-1 bg-neutral-950/30 rounded-2xl border border-white/5 p-2 overflow-y-auto max-h-[400px] custom-scrollbar space-y-2">
-                                {receivedFiles.length === 0 && (
-                                    <div className="h-full flex flex-col items-center justify-center text-neutral-600 space-y-3 opacity-60">
-                                        <div className="w-12 h-12 rounded-full bg-neutral-900 flex items-center justify-center"><Signal className="animate-pulse" size={20}/></div>
-                                        <p className="text-sm">Listening for data...</p>
-                                    </div>
-                                )}
-                                {receivedFiles.map((file, idx) => (
-                                    <div key={idx} className="flex items-center justify-between p-4 bg-neutral-900/50 border border-white/5 rounded-xl group hover:border-emerald-500/30 transition-all">
-                                        <div className="flex items-center gap-4 overflow-hidden">
-                                            <div className="w-10 h-10 bg-neutral-800 rounded-lg flex items-center justify-center text-emerald-500 group-hover:bg-emerald-500/10 transition-colors"><CheckCircle2 size={20} /></div>
-                                            <div className="flex flex-col overflow-hidden">
-                                                <span className="text-sm text-white font-medium truncate w-full">{file.name}</span>
-                                                <span className="text-xs text-emerald-500/70 uppercase tracking-wider">Received</span>
-                                            </div>
-                                        </div>
-                                        <button onClick={() => downloadFile(file)} className="p-2 bg-white text-black rounded-lg hover:bg-emerald-400 transition-colors shadow-lg"><Download size={18} /></button>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-                  </motion.div>
+                <ReceiverProgress
+                  progress={receiveProgress}
+                  files={receivedFiles}
+                  onSave={downloadFile}
+                  onClose={() => handleDisconnect(false)}
+                  linkWarning={linkWarning}
+                />
               )}
             </motion.div>
           )}

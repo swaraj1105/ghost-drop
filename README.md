@@ -49,15 +49,15 @@ GhostDrop also has a second tab, **Hide Secret Message**, for hiding a short tex
 
 **Sending files**
 
-1. Open the app and tap **Send Files**. You get a 6-digit code and a QR code.
+1. Open the app and tap **Send Files**. You get a 6-digit code in a ring of ripples. **Copy code** copies it, and **Show QR** shows a QR code.
 2. Give the code to the other person, or let them scan the QR code.
-3. When they connect, choose your files and tap **Send Now**.
+3. When they connect, drop or choose your files, then tap **Send N files**.
 
 **Receiving files**
 
 1. Open the app and tap **Receive Files**.
-2. Type the 6-digit code from the sender, or tap the QR icon to scan it, then tap **Connect**.
-3. When a file arrives, tap its download button to save it.
+2. Type the 6-digit code from the sender, or tap **Scan their QR code**, then tap **Pick up files**.
+3. When a file arrives it appears under **Picked up**. Tap **Save** next to it.
 
 Both devices need to be online at the same time and keep the page open until the transfer is finished. The **About** button in the top bar shows these same steps inside the app.
 
@@ -95,6 +95,8 @@ When you create a picture with AI, a server route (`/api/generate-image`) asks P
 | `/` | Landing page |
 | `/dashboard/ghost` | The app, with the **Share Files** and **Hide Secret Message** tabs |
 | `/dashboard/ghost?action=broadcast` | Opens the app and starts a send session immediately |
+| `/dashboard/ghost?action=receive` | Opens the app on the "Got a code?" screen |
+| `/dashboard/ghost?tab=hide` | Opens the app on the **Hide Secret Message** tab |
 | `/api/generate-image` | `POST { prompt }` returns an image, with provider failover |
 | `/api/turn-credentials` | `POST` returns TURN relay credentials from server-only environment variables |
 
@@ -107,6 +109,7 @@ When you create a picture with AI, a server route (`/api/generate-image`) asks P
 | Framework | Next.js 16 (App Router) | Pages and server routes |
 | UI | React 19, Tailwind CSS 4, Framer Motion, Lucide icons | Interface and animation |
 | Language | TypeScript | Type safety |
+| Design | "Ripple" look: mint, teal and coral tokens in `app/globals.css`, Syne and Figtree fonts via `next/font` | Colours, type and the ripple animation (`components/Ripples.tsx`) |
 | Transfer | WebRTC data channels | Direct browser-to-browser delivery |
 | Connection set-up | Firebase Realtime Database | Exchanging the offer, answer and network candidates |
 | Sign-in | Firebase Anonymous Authentication | Invisible, account-free session |
@@ -130,7 +133,7 @@ When you create a picture with AI, a server route (`/api/generate-image`) asks P
 
 ```bash
 # 1. Get the code
-git clone [https://github.com/swaraj1105/ghost-drop.git](https://github.com/swaraj1105/ghost-drop.git)
+git clone https://github.com/swaraj1105/ghost-drop.git
 cd ghost-drop
 
 # 2. Install dependencies
@@ -244,16 +247,6 @@ TURN_PASSWORD=your_metered_turn_password
 
 > **Never commit `.env.local`.** It is already in `.gitignore`, which also ignores every `.env*` file. Only the `NEXT_PUBLIC_FIREBASE_*` values are meant to reach the browser. `HF_API_KEY`, `TURN_USERNAME` and `TURN_PASSWORD` are secrets: keep them on the server and never start their names with `NEXT_PUBLIC_`.
 
---- | --- | --- |
-| `HF_API_KEY` | Server only | Authenticates the Hugging Face backup request. If unset, that step is skipped. |
-| `TURN_USERNAME` | Server only | Your Metered TURN credential username. If missing, devices on different networks will probably fail to connect. |
-| `TURN_PASSWORD` | Server only | Your Metered TURN credential password. Never expose it to the browser. |
-| `METERED_RELAY_HOST` | Server only | Optional. Defaults to `global.relay.metered.ca`. On the free plan you may need `standard.relay.metered.ca`. |
-
-On Vercel, add them under **Project → Settings → Environment Variables** and redeploy.
-
-> **Never commit `.env.local`.** It is already in `.gitignore`. `HF_API_KEY`, `TURN_USERNAME`, and `TURN_PASSWORD` must stay on the server and must never start with `NEXT_PUBLIC_`.
-
 ---
 
 ## Privacy and security notes
@@ -261,7 +254,7 @@ On Vercel, add them under **Project → Settings → Environment Variables** and
 Read these before trusting GhostDrop with anything sensitive.
 
 - **Files are encrypted in transit and never stored on a server.** WebRTC data channels are encrypted between the two browsers. If a TURN relay is used, it only forwards the encrypted traffic.
-- **The connection set-up is visible to Firebase.** The room code and the technical connection details, including network addresses, are held in Firebase while a room is open and deleted when it closes. Rooms that were abandoned without a clean disconnect are not cleaned up automatically.
+- **The connection set-up is visible to Firebase.** The room code and the technical connection details, including network addresses, are held in Firebase while a room is open and deleted when it closes. Rooms left behind without a clean disconnect are cleared out lazily: a room nobody joined counts as abandoned after 1 hour and a joined one after 12 hours, and it is removed the next time its code is picked or someone tries to join it. There is no scheduled sweep.
 - **Room codes are short, not secret.** They are 6 digits. The database rules stop people from listing rooms, but anyone who guesses a code while that room is open can try to join it. Share codes only with the person you are sending to.
 - **Vercel Analytics is on.** The hosted site records anonymous page-view statistics through Vercel Analytics. Remove it from `app/layout.tsx` if you do not want that.
 - **Hide Secret Message is obfuscation, not encryption.** See above.
@@ -276,7 +269,8 @@ Read these before trusting GhostDrop with anything sensitive.
 - [x] Plain-language interface with an About guide
 - [x] Locked-down database rules
 - [ ] Per-room ownership rules, so only the two people in a room can use it
-- [ ] Automatic clean-up of abandoned rooms
+- [x] Clean-up of abandoned rooms (lazy, see Privacy and security notes)
+- [x] Ripple redesign with accessible, mobile-friendly screens
 - [ ] Resume a transfer after a short connection drop
 
 ---

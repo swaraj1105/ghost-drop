@@ -82,6 +82,7 @@ const savePill =
 /** Receiver screen once connected: progress ring for the incoming file, and the files already picked up. */
 export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning }: ReceiverProgressProps) {
   const speed = useSpeed(progress?.name, progress?.done)
+  const boxed = files.length > LIST_BOX_FROM
   const active = progress !== null && !progress.error
   const pct = progress && progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0
   const left = progress && speed && speed > 0 ? (progress.total - progress.done) / speed : null
@@ -170,20 +171,21 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
 
       {files.length > 0 && (
         <div className="mt-6">
-          {files.length > LIST_BOX_FROM && (
+          {boxed && (
             <h3 className="mb-2 text-sm font-bold">Picked up ({files.length})</h3>
           )}
           {/* Newest first. From 3 files on, the list lives in its own scroll box (about 4 rows tall, shorter on short screens). */}
-          <ul
-            {...(files.length > LIST_BOX_FROM
+          <div
+            {...(boxed
               ? { tabIndex: 0, role: "region", "aria-label": `Picked up files, ${files.length} in total, newest first` }
               : {})}
             className={
-              files.length > LIST_BOX_FROM
-                ? "max-h-[min(17rem,38vh)] space-y-3 overflow-y-auto overscroll-contain rounded-field border-2 border-ripple-mint-deep p-3 [scrollbar-color:var(--color-ripple-teal)_transparent] [scrollbar-width:thin]"
-                : "space-y-3"
+              boxed
+                ? "max-h-[min(17rem,38vh)] overflow-y-auto overscroll-contain rounded-field border-2 border-ripple-mint-deep p-3 [scrollbar-color:var(--color-ripple-teal)_transparent] [scrollbar-width:thin]"
+                : ""
             }
           >
+          <ul className="space-y-3">
             {files
               .map((file, i) => ({ file, i }))
               .reverse()
@@ -199,6 +201,7 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
                 </li>
               ))}
           </ul>
+          </div>
         </div>
       )}
 

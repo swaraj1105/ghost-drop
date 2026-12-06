@@ -1,5 +1,5 @@
 import { db } from "./firebase";
-import { ref, set, onValue, onChildAdded, push, child, get, off, remove } from "firebase/database";
+import { ref, set, onValue, onChildAdded, push, child, get, off, remove, runTransaction } from "firebase/database";
 
 // --- CONFIGURATION ---
 const CHUNK_SIZE = 16384; // 16KB chunks
@@ -432,6 +432,38 @@ function watchConnection(
   };
 }
 
+// --- ROOM CODES ---
+// A secure random 6-digit code (100000-999999). Rejection sampling avoids modulo bias.
+function randomRoomCode(): string {
+  const buf = new Uint32Array(1);
+  const limit = 4294967296 - (4294967296 % 900000);
+  let n: number;
+  do {
+    crypto.getRandomValues(buf);
+    n = buf[0];
+  } while (n >= limit);
+  return String(100000 + (n % 900000));
+}
+
+/**
+ * Picks a free room code and claims it in one atomic step by writing the offer
+ * only if that node is still empty. If another sender grabbed the same code a
+ * moment earlier, the transaction aborts and we try a new code, so one sender
+ * can never overwrite another sender's live room.
+ */
+async function claimRoom(offer: { sdp?: string; type: RTCSdpType }): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const id = randomRoomCode();
+    // Skip codes with anything left over in them (e.g. an abandoned room).
+    if ((await get(ref(db, `rooms/${id}`))).exists()) continue;
+    const result = await runTransaction(ref(db, `rooms/${id}/offer`), (current) =>
+      current === null ? { sdp: offer.sdp, type: offer.type } : undefined
+    );
+    if (result.committed) return id;
+  }
+  throw new Error("Could not open a room. Please try again.");
+}
+
 /**
  * 1. SENDER: Creates a Room
  */
@@ -454,10 +486,16 @@ export const createRoom = async (
   dataChannel = pc.createDataChannel("ghost-drop");
   setupChannel(dataChannel, onChannelOpen, onFileReceived, onProgress);
 
-  const roomId = Math.floor(100000 + Math.random() * 900000).toString();
+  // 1. Create the offer first. It holds no ICE candidates yet, so it can be stored
+  //    before candidate gathering starts.
+  const offer = await pc.createOffer();
+
+  // 2. Claim a free room code atomically (see claimRoom).
+  const roomId = await claimRoom({ sdp: offer.sdp, type: offer.type });
   const roomRef = ref(db, `rooms/${roomId}`);
   const callerCandidatesRef = child(roomRef, "callerCandidates");
 
+  // 3. Only now start gathering candidates, so none can land in someone else's room.
   pc.onicecandidate = (e) => {
     if (e.candidate) {
       console.log(`ICE candidate found: ${e.candidate.type}`); // "relay" = the TURN server works
@@ -465,12 +503,7 @@ export const createRoom = async (
     }
   };
   pc.onicecandidateerror = logIceServerError;
-
-  const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  // Write ONLY the offer node. (Replacing the whole room would wipe out any
-  // candidates that were already published.)
-  await set(child(roomRef, "offer"), { sdp: offer.sdp, type: offer.type });
 
   onValue(child(roomRef, "answer"), async (snapshot) => {
     const data = snapshot.val();

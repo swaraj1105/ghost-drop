@@ -12,6 +12,7 @@ import { RippleDialog } from "@/components/RippleDialog";
 import { NoticeDialog } from "@/components/NoticeDialog";
 import { RippleMark } from "@/components/RippleMark";
 import { SenderQueue } from "@/components/SenderQueue";
+import Link from "next/link";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import {
@@ -744,13 +745,13 @@ function GhostContent() {
 
         {/* --- NAVBAR --- */}
         <nav className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+          <Link href="/" aria-label="GhostDrop home" className="flex min-w-0 items-center gap-3 rounded-pill">
             <RippleMark className="h-10 w-10 shrink-0 md:h-12 md:w-12" />
             <div className="min-w-0">
               <h1 className="font-display text-lg font-extrabold leading-tight min-[400px]:text-xl">GhostDrop</h1>
               <p className="text-sm">Dashboard</p>
             </div>
-          </div>
+          </Link>
           <button
             onClick={() => setShowAboutModal(true)}
             className="inline-flex h-11 shrink-0 items-center gap-2 rounded-pill border-2 border-ripple-teal px-4 text-sm font-bold hover:bg-ripple-mint-deep/60"

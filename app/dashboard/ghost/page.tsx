@@ -205,6 +205,14 @@ function GhostContent() {
     if (action === "broadcast" && transferMode === "IDLE") {
       setTimeout(() => startBroadcast(), 100);
     }
+    // Deep links from the landing page: open the receive screen or the hide-message tab directly.
+    if (action === "receive" && transferMode === "IDLE") {
+      setRoomId("");
+      setTransferMode("RECEIVE");
+    }
+    if (searchParams.get("tab") === "hide") {
+      setActiveTab("STEGANOGRAPHY");
+    }
   }, [searchParams]);
 
   useEffect(() => {

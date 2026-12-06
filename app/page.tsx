@@ -53,7 +53,7 @@ export default function LandingPage() {
               <Link href={`${APP}?action=broadcast`} className={`${pill} bg-ripple-coral hover:brightness-95`}>
                 Send files
               </Link>
-              <Link href={APP} className={`${pill} border-2 border-ripple-teal hover:bg-ripple-mint-deep/60`}>
+              <Link href={`${APP}?action=receive`} className={`${pill} border-2 border-ripple-teal hover:bg-ripple-mint-deep/60`}>
                 I have a code
               </Link>
             </div>
@@ -102,7 +102,7 @@ export default function LandingPage() {
             <strong className="font-bold">Need to pass a secret instead?</strong> Hide a short message inside an ordinary photo.
           </p>
           <Link
-            href={APP}
+            href={`${APP}?tab=hide`}
             className={`${pill} h-12 self-start border-2 border-ripple-teal hover:bg-ripple-mint-deep/60 md:self-auto`}
           >
             Hide a message

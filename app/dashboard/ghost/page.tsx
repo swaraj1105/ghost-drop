@@ -9,6 +9,7 @@ import { ReceiverProgress } from "@/components/ReceiverProgress";
 import { StegScreen } from "@/components/StegScreen";
 import { ImageScanner } from "@/components/ImageScanner";
 import { RippleDialog } from "@/components/RippleDialog";
+import { NoticeDialog } from "@/components/NoticeDialog";
 import { RippleMark } from "@/components/RippleMark";
 import { SenderQueue } from "@/components/SenderQueue";
 import { Html5Qrcode } from "html5-qrcode";
@@ -124,6 +125,14 @@ function GhostContent() {
   const [sendProgress, setSendProgress] = useState<(TransferProgress & { index: number; count: number }) | null>(null);
   const [receiveProgress, setReceiveProgress] = useState<TransferProgress | null>(null);
   const [showToast, setShowToast] = useState(false);
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null); // replaces alert()
+  const [info, setInfo] = useState<string | null>(null); // short, non-blocking message
+
+  useEffect(() => {
+    if (!info) return;
+    const t = setTimeout(() => setInfo(null), 5000);
+    return () => clearTimeout(t);
+  }, [info]);
   const isSelfDisconnecting = useRef(false);
 
   // --- SCANNER STATE ---
@@ -259,7 +268,7 @@ function GhostContent() {
         await processAndSetImage(blob, `secure_ai_${Date.now()}.png`);
 
     } catch (err) {
-        alert("Network unreachable. Switching to Secure Offline Mode.");
+        setInfo("The AI image service could not be reached, so an offline image was made instead.");
         
         const canvas = document.createElement("canvas");
         canvas.width = 800;
@@ -399,7 +408,7 @@ function GhostContent() {
       );
       rememberRoom(targetId);
     } catch (err) {
-      alert("Invalid Code or Connection no longer exists.");
+      setNotice({ title: "Code not found", message: "That code does not match an open room, or the connection no longer exists. Check the six digits with the sender and try again." });
       setStatus("Connection Failed");
     }
   };
@@ -418,7 +427,7 @@ function GhostContent() {
       const result = await html5QrCode.scanFile(file, true);
       handleScanSuccess(result);
     } catch (err) {
-      alert("Could not find a valid QR code in this image.");
+      setNotice({ title: "No QR code found", message: "We could not find a valid QR code in that image. Try a clearer or closer photo." });
     }
   };
 
@@ -546,7 +555,7 @@ function GhostContent() {
     img.src = selectedImage;
 
     img.onerror = () => {
-        alert("Failed to load image for processing. Please try a different image.");
+        setNotice({ title: "Image would not load", message: "Please try a different image." });
         setIsProcessing(false);
     };
 
@@ -574,7 +583,7 @@ function GhostContent() {
                  }
                  
                  if (binaryMessage.length > (data.length / 4) * 3) {
-                     alert("Message is too long for this image size.");
+                     setNotice({ title: "Message too long", message: "That message does not fit in this image. Shorten it or choose a larger image." });
                      setIsProcessing(false);
                      return;
                  }
@@ -623,7 +632,7 @@ function GhostContent() {
              }
         } catch (e) {
             console.error(e);
-            alert("Error processing image. The image format might not be supported.");
+            setNotice({ title: "Could not process the image", message: "The image format might not be supported. Try a PNG or JPG." });
         } finally {
             setIsProcessing(false);
         }
@@ -709,6 +718,16 @@ function GhostContent() {
             <button onClick={() => setShowExitModal(false)} className="mt-2 inline-flex h-14 w-full items-center justify-center rounded-pill bg-ripple-coral font-bold text-ripple-ink hover:brightness-95">Back</button>
           </div>
         </RippleDialog>
+      )}
+
+      {/* --- NOTICE (replaces alert) --- */}
+      {notice && <NoticeDialog title={notice.title} message={notice.message} onClose={() => setNotice(null)} />}
+
+      {/* --- INFO TOAST --- */}
+      {info && (
+        <div role="status" className="fixed bottom-24 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2">
+          <p className="rounded-panel bg-ripple-teal px-5 py-3 text-center text-sm font-bold text-white">{info}</p>
+        </div>
       )}
 
       {/* --- SUCCESS TOAST --- */}

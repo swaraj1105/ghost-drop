@@ -18,9 +18,9 @@
 ![WebRTC](https://img.shields.io/badge/WebRTC-P2P-333333?style=for-the-badge&logo=webrtc&logoColor=white)
 ![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)
 
-[![Live on Vercel](https://img.shields.io/badge/Live_demo-ghost--drop--seven.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ghost-drop-seven.vercel.app)
+[![Live on Vercel](https://img.shields.io/badge/Live_demo-ghost--drops.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ghost-drops.vercel.app)
 
-**Try it now: [ghost-drop-seven.vercel.app](https://ghost-drop-seven.vercel.app)**
+**Try it now: [ghost-drops.vercel.app](https://ghost-drops.vercel.app)**
 
 </div>
 

@@ -1,5 +1,5 @@
 import { db } from "./firebase";
-import { ref, set, onValue, onChildAdded, push, child, get, off, remove } from "firebase/database";
+import { ref, set, onValue, onChildAdded, push, child, get, off, remove, runTransaction } from "firebase/database";
 
 // --- CONFIGURATION ---
 const CHUNK_SIZE = 16384; // 16KB chunks
@@ -432,6 +432,108 @@ function watchConnection(
   };
 }
 
+// --- ROOM CODES ---
+// A secure random 6-digit code (100000-999999). Rejection sampling avoids modulo bias.
+function randomRoomCode(): string {
+  const buf = new Uint32Array(1);
+  const limit = 4294967296 - (4294967296 % 900000);
+  let n: number;
+  do {
+    crypto.getRandomValues(buf);
+    n = buf[0];
+  } while (n >= limit);
+  return String(100000 + (n % 900000));
+}
+
+// --- ROOM CLEAN-UP ---
+// A room that nobody ever joined is treated as abandoned after this long.
+// (A room somebody joined only expires after USED_ROOM_TTL_MS.)
+const WAITING_ROOM_TTL_MS = 60 * 60_000;
+// Any room, even one that was joined, is treated as abandoned after this long. A real
+// session never lasts anywhere near this, and it catches rooms whose devices were both
+// killed without a chance to clean up.
+const USED_ROOM_TTL_MS = 12 * 60 * 60_000;
+
+// Devices can have wrong clocks, so room ages are measured against Firebase's clock.
+let serverOffset: Promise<number> | null = null;
+function getServerOffset(): Promise<number> {
+  if (!serverOffset) {
+    serverOffset = new Promise<number>((resolve) => {
+      const timer = setTimeout(() => {
+        serverOffset = null; // try again next time
+        resolve(0);
+      }, 3000);
+      onValue(
+        ref(db, ".info/serverTimeOffset"),
+        (snap) => {
+          clearTimeout(timer);
+          resolve(typeof snap.val() === "number" ? snap.val() : 0);
+        },
+        { onlyOnce: true }
+      );
+    });
+  }
+  return serverOffset;
+}
+async function serverNow(): Promise<number> {
+  return Date.now() + (await getServerOffset());
+}
+
+async function isAbandonedRoom(room: any): Promise<boolean> {
+  if (!room || typeof room !== "object" || !room.offer) return true; // leftovers without an offer
+  const created = room.offer.createdAt;
+  if (typeof created !== "number") return false; // made by an older version: leave it alone
+  const age = (await serverNow()) - created;
+  // Somebody joined: it may be a live session, so only a very old one counts as abandoned.
+  return age > (room.answer ? USED_ROOM_TTL_MS : WAITING_ROOM_TTL_MS);
+}
+
+/**
+ * Picks a free room code and claims it in one atomic step by writing the offer
+ * only if that node is still empty. If another sender grabbed the same code a
+ * moment earlier, the transaction aborts and we try a new code, so one sender
+ * can never overwrite another sender's live room. Abandoned rooms are cleared
+ * out of the way and their codes reused.
+ */
+async function claimRoom(offer: { sdp?: string; type: RTCSdpType }): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const id = randomRoomCode();
+    const existing = ref(db, `rooms/${id}`);
+    const snap = await get(existing);
+    if (snap.exists()) {
+      if (!(await isAbandonedRoom(snap.val()))) continue; // in use: pick another code
+      try { await remove(existing); } catch { continue; }
+    }
+    const createdAt = await serverNow();
+    const result = await runTransaction(ref(db, `rooms/${id}/offer`), (current) =>
+      current === null ? { sdp: offer.sdp, type: offer.type, createdAt } : undefined
+    );
+    if (result.committed) return id;
+  }
+  throw new Error("Could not open a room. Please try again.");
+}
+
+// When either device really closes or refreshes the page, remove the room. That matches
+// the room rules above (a refresh or close ends the room) and means a room does not
+// outlive both tabs. It only reacts to the page being unloaded, never to the app merely
+// going to the background. (Firebase's onDisconnect is deliberately NOT used: it also
+// fires when a phone is backgrounded, which would end rooms the 60-second grace period
+// keeps alive.) Best-effort: a browser may close the page before the delete is sent.
+let disarmPageHide: (() => void) | null = null;
+
+function armPageHideCleanup(roomRef: ReturnType<typeof ref>) {
+  disarmPageHide?.();
+  if (typeof window === "undefined") return;
+  const onPageHide = (e: PageTransitionEvent) => {
+    if (!e.persisted) void remove(roomRef).catch(() => {});
+  };
+  window.addEventListener("pagehide", onPageHide);
+  disarmPageHide = () => {
+    window.removeEventListener("pagehide", onPageHide);
+    disarmPageHide = null;
+  };
+}
+
 /**
  * 1. SENDER: Creates a Room
  */
@@ -454,10 +556,18 @@ export const createRoom = async (
   dataChannel = pc.createDataChannel("ghost-drop");
   setupChannel(dataChannel, onChannelOpen, onFileReceived, onProgress);
 
-  const roomId = Math.floor(100000 + Math.random() * 900000).toString();
+  // 1. Create the offer first. It holds no ICE candidates yet, so it can be stored
+  //    before candidate gathering starts.
+  const offer = await pc.createOffer();
+
+  // 2. Claim a free room code atomically (see claimRoom).
+  const roomId = await claimRoom({ sdp: offer.sdp, type: offer.type });
   const roomRef = ref(db, `rooms/${roomId}`);
   const callerCandidatesRef = child(roomRef, "callerCandidates");
 
+  armPageHideCleanup(roomRef);
+
+  // 3. Only now start gathering candidates, so none can land in someone else's room.
   pc.onicecandidate = (e) => {
     if (e.candidate) {
       console.log(`ICE candidate found: ${e.candidate.type}`); // "relay" = the TURN server works
@@ -465,12 +575,7 @@ export const createRoom = async (
     }
   };
   pc.onicecandidateerror = logIceServerError;
-
-  const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  // Write ONLY the offer node. (Replacing the whole room would wipe out any
-  // candidates that were already published.)
-  await set(child(roomRef, "offer"), { sdp: offer.sdp, type: offer.type });
 
   onValue(child(roomRef, "answer"), async (snapshot) => {
     const data = snapshot.val();
@@ -515,12 +620,17 @@ export const joinRoom = async (
   const roomRef = ref(db, `rooms/${roomId}`);
   const roomSnapshot = await get(roomRef);
   if (!roomSnapshot.exists()) throw new Error("Room not found");
+  if (await isAbandonedRoom(roomSnapshot.val())) {
+    void remove(roomRef).catch(() => {}); // sweep it away while we are here
+    throw new Error("Room not found");
+  }
 
   const servers = await getRtcConfig();
   stopWatching?.();
   if (pc) pc.close();
   pendingCandidates = [];
   pc = new RTCPeerConnection(servers);
+  armPageHideCleanup(roomRef);
 
   // A dropped link is a warning first; the room only ends if the other device stays gone.
   stopWatching = watchConnection(pc, onConnectionHealth, onRoomDestroyed);
@@ -677,6 +787,8 @@ function waitForBufferBelow(channel: RTCDataChannel, limit: number): Promise<voi
 export const destroyRoom = async (roomId: string) => {
   if (!roomId) return;
   
+  disarmPageHide?.();
+
   // Stop the grace-period watcher so no timer outlives the room
   stopWatching?.();
   stopWatching = null;

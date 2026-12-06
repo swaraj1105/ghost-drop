@@ -447,8 +447,12 @@ function randomRoomCode(): string {
 
 // --- ROOM CLEAN-UP ---
 // A room that nobody ever joined is treated as abandoned after this long.
-// (A room somebody joined is never touched here: it may be a live session.)
+// (A room somebody joined only expires after USED_ROOM_TTL_MS.)
 const WAITING_ROOM_TTL_MS = 60 * 60_000;
+// Any room, even one that was joined, is treated as abandoned after this long. A real
+// session never lasts anywhere near this, and it catches rooms whose devices were both
+// killed without a chance to clean up.
+const USED_ROOM_TTL_MS = 12 * 60 * 60_000;
 
 // Devices can have wrong clocks, so room ages are measured against Firebase's clock.
 let serverOffset: Promise<number> | null = null;
@@ -477,10 +481,11 @@ async function serverNow(): Promise<number> {
 
 async function isAbandonedRoom(room: any): Promise<boolean> {
   if (!room || typeof room !== "object" || !room.offer) return true; // leftovers without an offer
-  if (room.answer) return false; // somebody joined: could be a live session, never touch it
   const created = room.offer.createdAt;
   if (typeof created !== "number") return false; // made by an older version: leave it alone
-  return (await serverNow()) - created > WAITING_ROOM_TTL_MS;
+  const age = (await serverNow()) - created;
+  // Somebody joined: it may be a live session, so only a very old one counts as abandoned.
+  return age > (room.answer ? USED_ROOM_TTL_MS : WAITING_ROOM_TTL_MS);
 }
 
 /**
@@ -508,10 +513,26 @@ async function claimRoom(offer: { sdp?: string; type: RTCSdpType }): Promise<str
   throw new Error("Could not open a room. Please try again.");
 }
 
-// While the sender is still waiting for someone to join, closing the tab removes the
-// room. (Firebase's onDisconnect is deliberately NOT used: it also fires when a phone
-// is merely backgrounded, which would end rooms the 60-second grace period keeps alive.)
+// When either device really closes or refreshes the page, remove the room. That matches
+// the room rules above (a refresh or close ends the room) and means a room does not
+// outlive both tabs. It only reacts to the page being unloaded, never to the app merely
+// going to the background. (Firebase's onDisconnect is deliberately NOT used: it also
+// fires when a phone is backgrounded, which would end rooms the 60-second grace period
+// keeps alive.) Best-effort: a browser may close the page before the delete is sent.
 let disarmPageHide: (() => void) | null = null;
+
+function armPageHideCleanup(roomRef: ReturnType<typeof ref>) {
+  disarmPageHide?.();
+  if (typeof window === "undefined") return;
+  const onPageHide = (e: PageTransitionEvent) => {
+    if (!e.persisted) void remove(roomRef).catch(() => {});
+  };
+  window.addEventListener("pagehide", onPageHide);
+  disarmPageHide = () => {
+    window.removeEventListener("pagehide", onPageHide);
+    disarmPageHide = null;
+  };
+}
 
 /**
  * 1. SENDER: Creates a Room
@@ -532,10 +553,8 @@ export const createRoom = async (
   // A dropped link is a warning first; the room only ends if the other device stays gone.
   stopWatching = watchConnection(pc, onConnectionHealth, onRoomDestroyed);
 
-  disarmPageHide?.();
   dataChannel = pc.createDataChannel("ghost-drop");
-  // Once someone has connected, the room is a live session, so stop the tab-close clean-up.
-  setupChannel(dataChannel, () => { disarmPageHide?.(); onChannelOpen(); }, onFileReceived, onProgress);
+  setupChannel(dataChannel, onChannelOpen, onFileReceived, onProgress);
 
   // 1. Create the offer first. It holds no ICE candidates yet, so it can be stored
   //    before candidate gathering starts.
@@ -546,16 +565,7 @@ export const createRoom = async (
   const roomRef = ref(db, `rooms/${roomId}`);
   const callerCandidatesRef = child(roomRef, "callerCandidates");
 
-  if (typeof window !== "undefined") {
-    const onPageHide = (e: PageTransitionEvent) => {
-      if (!e.persisted) void remove(roomRef).catch(() => {}); // tab closed or refreshed
-    };
-    window.addEventListener("pagehide", onPageHide);
-    disarmPageHide = () => {
-      window.removeEventListener("pagehide", onPageHide);
-      disarmPageHide = null;
-    };
-  }
+  armPageHideCleanup(roomRef);
 
   // 3. Only now start gathering candidates, so none can land in someone else's room.
   pc.onicecandidate = (e) => {
@@ -620,6 +630,7 @@ export const joinRoom = async (
   if (pc) pc.close();
   pendingCandidates = [];
   pc = new RTCPeerConnection(servers);
+  armPageHideCleanup(roomRef);
 
   // A dropped link is a warning first; the room only ends if the other device stays gone.
   stopWatching = watchConnection(pc, onConnectionHealth, onRoomDestroyed);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, ChangeEvent, useEffect, Suspense } from "react";
+import { useState, useRef, ChangeEvent, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { SenderWaiting } from "@/components/SenderWaiting";
@@ -10,12 +10,11 @@ import { StegScreen } from "@/components/StegScreen";
 import { ImageScanner } from "@/components/ImageScanner";
 import { RippleDialog } from "@/components/RippleDialog";
 import { RippleMark } from "@/components/RippleMark";
+import { SenderQueue } from "@/components/SenderQueue";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import {
-  Radio, Signal, Upload, Zap,
-  Image as ImageIcon, Check, ArrowLeft, FileUp, Download, ShieldCheck,
-  AlertTriangle, X, Loader2, QrCode, Info
+  Radio, Signal, Upload, Image as ImageIcon, Check, Download, AlertTriangle, X, Loader2, Info
 } from "lucide-react";
 
 // --- 0. ANIMATION COMPONENTS ---
@@ -67,29 +66,6 @@ function useWakeLock(active: boolean) {
       if (lock) lock.release().catch(() => {});
     };
   }, [active]);
-}
-
-const formatSize = (bytes: number) => {
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-};
-
-function ProgressBar({ label, done, total, accent }: { label: string; done: number; total: number; accent: "indigo" | "emerald" }) {
-  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 100;
-  const bar = accent === "indigo" ? "bg-indigo-500" : "bg-emerald-500";
-  return (
-    <div className="rounded-xl border border-white/5 bg-neutral-900/50 p-4">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <span className="text-sm text-white font-medium truncate">{label}</span>
-        <span className="text-xs text-neutral-400 shrink-0">{pct}%</span>
-      </div>
-      <div className="h-2 w-full rounded-full bg-neutral-800 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className={`h-full rounded-full transition-all duration-200 ${bar}`} style={{ width: `${pct}%` }} />
-      </div>
-      <p className="text-xs text-neutral-500 mt-2">{formatSize(done)} of {formatSize(total)}</p>
-    </div>
-  );
 }
 
 function ScrambleText({ text, className }: { text: string, className?: string }) {
@@ -822,69 +798,16 @@ function GhostContent() {
                 />
               )}
               {transferMode === "SEND" && isConnected && (
-                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="bg-neutral-900 text-white border border-white/10 rounded-3xl p-8 min-h-[600px] flex flex-col relative overflow-hidden">
-                    <div className="flex items-center justify-between mb-6 relative z-10">
-                        <button onClick={() => handleDisconnect(false)} className="flex items-center text-xs font-bold text-neutral-500 hover:text-white transition-colors uppercase tracking-wider"><ArrowLeft className="w-4 h-4 mr-1" /> Close Connection</button>
-                    </div>
-
-                    {linkWarning && (
-                        <div className="mb-6 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-mono relative z-10">
-                            {linkWarning}
-                        </div>
-                    )}
-
-                    {isConnected && (
-                        <div className="flex-1 grid md:grid-cols-2 gap-8 animate-in fade-in slide-in-from-bottom-4 relative z-10">
-                            <div className="bg-neutral-950/30 rounded-2xl border border-white/5 p-6 flex flex-col">
-                                <div className="flex items-center justify-between mb-4 pb-4 border-b border-white/5">
-                                    <h3 className="text-white font-bold flex items-center gap-2"><FileUp size={18} className="text-indigo-400"/> Upload Queue</h3>
-                                    <span className="text-xs font-mono text-neutral-500">{fileQueue.length} FILES</span>
-                                </div>
-                                
-                                <div className="flex-1 overflow-y-auto space-y-2 max-h-[300px] pr-2 custom-scrollbar">
-                                    {fileQueue.length === 0 && <p className="text-neutral-600 text-sm text-center mt-10">Queue is empty</p>}
-                                    {fileQueue.map((file, idx) => (
-                                        <div key={idx} className="flex items-center justify-between bg-neutral-900/50 p-3 rounded-xl border border-white/5 group hover:border-indigo-500/30 transition-colors">
-                                            <span className="text-sm text-neutral-300 truncate max-w-[150px]">{file.name}</span>
-                                            <span className="text-xs text-neutral-600 font-mono">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
-                                            <button onClick={() => removeFile(idx)} className="text-neutral-600 hover:text-red-500 transition-colors"><X size={14} /></button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div className="flex flex-col gap-4">
-                                <div className="relative group flex-1">
-                                    <input type="file" multiple onChange={handleQueueFiles} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
-                                    <div className="h-full border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center hover:border-indigo-500/50 hover:bg-indigo-500/5 transition-all group-hover:shadow-[0_0_20px_rgba(99,102,241,0.1)]">
-                                        <div className="p-4 bg-neutral-800/50 rounded-full mb-3 group-hover:bg-indigo-500/20 transition-colors"><FileUp className="w-6 h-6 text-neutral-400 group-hover:text-indigo-400" /></div>
-                                        <p className="text-sm text-neutral-300 font-medium">Drop files here</p>
-                                    </div>
-                                </div>
-
-                                {sendProgress && (
-                                    <ProgressBar
-                                        label={`File ${sendProgress.index} of ${sendProgress.count}: ${sendProgress.name}`}
-                                        done={sendProgress.done}
-                                        total={sendProgress.total}
-                                        accent="indigo"
-                                    />
-                                )}
-                                {isSending && <p className="text-xs text-neutral-500 text-center">Keep this page open until sending finishes.</p>}
-
-                                <button 
-                                    onClick={sendBatch}
-                                    disabled={fileQueue.length === 0 || isSending}
-                                    className={`w-full py-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${
-                                      fileQueue.length > 0 && !isSending ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20" : "bg-neutral-800 text-neutral-500 cursor-not-allowed border border-white/5"
-                                    }`}
-                                >
-                                    {isSending ? <><Loader2 size={18} className="animate-spin" /> SENDING...</> : <><Zap size={18} /> SEND BATCH</>}
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </motion.div>
+                <SenderQueue
+                  files={fileQueue}
+                  onAddFiles={handleQueueFiles}
+                  onRemove={removeFile}
+                  onSend={sendBatch}
+                  isSending={isSending}
+                  progress={sendProgress}
+                  onClose={() => handleDisconnect(false)}
+                  linkWarning={linkWarning}
+                />
               )}
 
               {/* --- RECEIVER UI --- */}

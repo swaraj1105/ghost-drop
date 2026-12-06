@@ -2,12 +2,14 @@
 
 import React, { useState, useRef, ChangeEvent, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { motion, useMotionTemplate, useMotionValue } from "framer-motion"; 
+import { motion } from "framer-motion";
 import { SenderWaiting } from "@/components/SenderWaiting";
 import { ReceiverCode } from "@/components/ReceiverCode";
 import { ReceiverProgress } from "@/components/ReceiverProgress";
 import { StegScreen } from "@/components/StegScreen";
 import { ImageScanner } from "@/components/ImageScanner";
+import { RippleDialog } from "@/components/RippleDialog";
+import { RippleMark } from "@/components/RippleMark";
 import { Html5Qrcode } from "html5-qrcode";
 import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
 import {
@@ -132,16 +134,6 @@ function GhostContent() {
   const [activeTab, setActiveTab] = useState<"GHOST_DROP" | "STEGANOGRAPHY">("GHOST_DROP");
   const [transferMode, setTransferMode] = useState<"IDLE" | "SEND" | "RECEIVE">("IDLE");
   const [showAboutModal, setShowAboutModal] = useState(false);
-
-  // --- MOUSE SPOTLIGHT LOGIC ---
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-
-  function handleMouseMove({ currentTarget, clientX, clientY }: React.MouseEvent) {
-    const { left, top } = currentTarget.getBoundingClientRect();
-    mouseX.set(clientX - left);
-    mouseY.set(clientY - top);
-  }
 
   // --- WEBRTC STATE ---
   const [roomId, setRoomId] = useState("");
@@ -664,189 +656,155 @@ function GhostContent() {
 
   // --- RENDER ---
   return (
-    <div 
-      className="min-h-screen bg-black text-white font-sans selection:bg-indigo-500/30 overflow-hidden relative group"
-      onMouseMove={handleMouseMove}
-    >
+    <div className="ripple-scope relative min-h-screen overflow-x-clip bg-ripple-mint font-body text-ripple-ink">
 
       <canvas ref={canvasRef} className="hidden" />
 
-      {/* --- BACKGROUND EFFECTS --- */}
-      <motion.div
-        className="pointer-events-none fixed inset-0 z-0 transition duration-500 group-hover:opacity-100 opacity-50"
-        style={{
-          background: useMotionTemplate`
-            radial-gradient(
-              650px circle at ${mouseX}px ${mouseY}px,
-              rgba(79, 70, 229, 0.08),
-              transparent 80%
-            )
-          `,
-        }}
-      />
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none z-0" />
-
       {/* --- ABOUT MODAL --- */}
       {showAboutModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-in fade-in duration-300 p-4">
-          <div className="bg-neutral-900 border border-white/10 p-8 rounded-3xl max-w-lg w-full shadow-2xl relative overflow-hidden">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                <Info className="w-5 h-5 text-indigo-400" /> About GhostDrop
-              </h3>
-              <button onClick={() => setShowAboutModal(false)} className="text-neutral-500 hover:text-white transition-colors">
-                <X size={20} />
-              </button>
-            </div>
-            
-            <p className="text-neutral-300 text-sm leading-relaxed mb-6">
-              GhostDrop is a secure, direct device-to-device file sharing tool. Your files travel directly between devices—nothing is ever stored on any servers.
-            </p>
-            
-            <div className="space-y-6">
-              <div>
-                <h4 className="font-bold text-white mb-2 text-sm flex items-center gap-2">
-                  <Upload className="w-4 h-4 text-indigo-400"/> How to Send Files
-                </h4>
-                <ol className="text-sm text-neutral-400 space-y-2 list-decimal list-inside">
-                  <li>Click <strong>Send Files</strong> to generate a secure code.</li>
-                  <li>Share the 6-digit code (or QR) with the receiver.</li>
-                  <li>Select the files you want to share and send them.</li>
-                </ol>
-              </div>
-              <div>
-                <h4 className="font-bold text-white mb-2 text-sm flex items-center gap-2">
-                  <Download className="w-4 h-4 text-violet-400"/> How to Receive Files
-                </h4>
-                <ol className="text-sm text-neutral-400 space-y-2 list-decimal list-inside">
-                  <li>Click <strong>Receive Files</strong>.</li>
-                  <li>Enter the 6-digit code provided by the sender.</li>
-                  <li>Wait for the files to arrive and save them.</li>
-                </ol>
-              </div>
-            </div>
-            
-            <button onClick={() => setShowAboutModal(false)} className="mt-8 w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl transition-all">Got it</button>
+        <RippleDialog labelledBy="about-heading" onClose={() => setShowAboutModal(false)} className="max-w-lg">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h2 id="about-heading" className="font-display text-2xl font-extrabold">About GhostDrop</h2>
+            <button onClick={() => setShowAboutModal(false)} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-pill hover:bg-ripple-mint-deep/60">
+              <X size={20} aria-hidden="true" />
+            </button>
           </div>
-        </div>
+          <p className="mb-6 text-base leading-relaxed">
+            GhostDrop is a direct device-to-device file sharing tool. Your files travel directly between devices, and nothing is ever stored on any servers.
+          </p>
+          <div className="space-y-6">
+            <div>
+              <h3 className="mb-2 flex items-center gap-2 font-display text-base font-extrabold">
+                <Upload className="h-4 w-4" aria-hidden="true" /> How to send files
+              </h3>
+              <ol className="list-inside list-decimal space-y-1.5 text-base">
+                <li>Click <strong>Send Files</strong> to get a six-digit code.</li>
+                <li>Share the code (or the QR) with the receiver.</li>
+                <li>Pick the files you want to share and send them.</li>
+              </ol>
+            </div>
+            <div>
+              <h3 className="mb-2 flex items-center gap-2 font-display text-base font-extrabold">
+                <Download className="h-4 w-4" aria-hidden="true" /> How to receive files
+              </h3>
+              <ol className="list-inside list-decimal space-y-1.5 text-base">
+                <li>Click <strong>Receive Files</strong>.</li>
+                <li>Enter the six-digit code from the sender.</li>
+                <li>Wait for the files to arrive and save them.</li>
+              </ol>
+            </div>
+          </div>
+          <button onClick={() => setShowAboutModal(false)} className="mt-8 inline-flex h-14 w-full items-center justify-center rounded-pill bg-ripple-coral font-bold text-ripple-ink hover:brightness-95">Got it</button>
+        </RippleDialog>
       )}
 
       {/* --- SCANNER MODAL --- */}
       {isScanning && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md animate-in fade-in duration-300 p-4">
-          <div className="bg-neutral-900 border border-violet-500/30 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl relative flex flex-col">
-             <div className="p-4 flex items-center justify-between border-b border-neutral-800 bg-neutral-950/50">
-               <h3 className="text-white font-medium flex items-center gap-2">
-                 <QrCode className="text-violet-500" /> Scan QR Code
-               </h3>
-               <button onClick={() => setIsScanning(false)} className="text-neutral-500 hover:text-white transition-colors">
-                 <X size={20} />
-               </button>
-             </div>
-             <div className="relative bg-black h-[300px] flex items-center justify-center overflow-hidden">
-                <div id="reader" className="w-full h-full"></div>
-                <div className="absolute inset-0 border-2 border-violet-500/30 pointer-events-none"></div>
-             </div>
-             <div className="p-6 flex flex-col gap-3 bg-neutral-900">
-               <p className="text-center text-xs text-neutral-500 mb-2">Align the QR code within the frame.</p>
-               <button 
-                   onClick={() => fileInputRef.current?.click()}
-                   className="w-full bg-neutral-800 hover:bg-neutral-700 text-white font-medium py-3 rounded-xl transition-all flex items-center justify-center gap-2 border border-neutral-700"
-                 >
-                   <ImageIcon size={18} /> Upload from Gallery
-               </button>
-               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleScanFileUpload} className="hidden" />
-             </div>
+        <RippleDialog labelledBy="scan-heading" onClose={() => setIsScanning(false)}>
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h2 id="scan-heading" className="font-display text-2xl font-extrabold">Scan their QR code</h2>
+            <button onClick={() => setIsScanning(false)} aria-label="Close scanner" className="flex h-10 w-10 items-center justify-center rounded-pill hover:bg-ripple-mint-deep/60">
+              <X size={20} aria-hidden="true" />
+            </button>
           </div>
-        </div>
+          <div className="relative flex h-[300px] items-center justify-center overflow-hidden rounded-field bg-ripple-ink">
+            <div id="reader" className="h-full w-full"></div>
+          </div>
+          <p className="mt-3 text-sm">Line the QR code up inside the frame.</p>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-pill border-2 border-ripple-teal font-bold hover:bg-ripple-mint-deep/60"
+          >
+            <ImageIcon size={18} aria-hidden="true" /> Use a picture from your gallery
+          </button>
+          <input type="file" accept="image/*" ref={fileInputRef} onChange={handleScanFileUpload} className="hidden" />
+        </RippleDialog>
       )}
 
       {/* --- DISCONNECT MODAL --- */}
       {showExitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-in fade-in duration-300">
-          <div className="bg-neutral-900 border border-red-500/30 p-8 rounded-2xl max-w-sm w-full shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-1 bg-red-500"></div>
-            <div className="flex flex-col items-center text-center gap-4">
-              <div className="w-12 h-12 bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-2">
-                <AlertTriangle size={24} />
-              </div>
-              <h3 className="text-xl font-bold text-white">Connection Closed</h3>
-              <p className="text-neutral-400 text-sm">The connection was closed by the other device.</p>
-              <button onClick={() => setShowExitModal(false)} className="mt-4 w-full bg-red-600 hover:bg-red-500 text-white font-medium py-3 rounded-xl transition-all">Back</button>
+        <RippleDialog labelledBy="exit-heading" onClose={() => setShowExitModal(false)} className="max-w-sm">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-ripple-mint-deep">
+              <AlertTriangle size={26} aria-hidden="true" />
             </div>
+            <h2 id="exit-heading" className="font-display text-2xl font-extrabold">Connection closed</h2>
+            <p className="text-base">The other device closed the connection.</p>
+            <button onClick={() => setShowExitModal(false)} className="mt-2 inline-flex h-14 w-full items-center justify-center rounded-pill bg-ripple-coral font-bold text-ripple-ink hover:brightness-95">Back</button>
           </div>
-        </div>
+        </RippleDialog>
       )}
 
       {/* --- SUCCESS TOAST --- */}
       {showToast && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-5 fade-in duration-300">
-          <div className="bg-neutral-900 border border-emerald-500 text-white px-6 py-3 rounded-full shadow-[0_0_20px_rgba(16,185,129,0.3)] flex items-center gap-3">
-             <div className="bg-emerald-500 rounded-full p-1"><Check size={14} className="text-black stroke-[3]" /></div>
-             <span className="font-medium tracking-wide text-sm">Files Sent Successfully</span>
+        <div role="status" className="fixed bottom-10 left-1/2 z-50 -translate-x-1/2">
+          <div className="flex items-center gap-3 rounded-pill bg-ripple-teal px-6 py-3 text-white">
+            <Check size={18} strokeWidth={3} aria-hidden="true" />
+            <span className="text-sm font-bold">Files sent</span>
           </div>
         </div>
       )}
 
-      <div className="relative z-10 max-w-5xl mx-auto p-6 md:p-12 space-y-8">
-        
+      <div className="relative z-10 mx-auto max-w-5xl space-y-8 p-5 md:p-12">
+
         {/* --- NAVBAR --- */}
-        <nav className="flex items-center justify-between pb-6 border-b border-white/5 mb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-tr from-indigo-600 to-violet-600 rounded-xl shadow-lg flex items-center justify-center border border-white/10">
-              <ShieldCheck className="text-white w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-white tracking-tight">GhostDrop</h1>
-              <p className="text-sm text-neutral-500">Dashboard</p>
+        <nav className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <RippleMark className="h-10 w-10 shrink-0 md:h-12 md:w-12" />
+            <div className="min-w-0">
+              <h1 className="font-display text-lg font-extrabold leading-tight min-[400px]:text-xl">GhostDrop</h1>
+              <p className="text-sm">Dashboard</p>
             </div>
           </div>
-          <button 
+          <button
             onClick={() => setShowAboutModal(true)}
-            className="flex items-center gap-2 text-sm font-medium px-3 py-1.5 rounded-full border border-white/10 bg-neutral-900/40 text-neutral-300 hover:text-white hover:border-indigo-500/40 transition-colors"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-pill border-2 border-ripple-teal px-4 text-sm font-bold hover:bg-ripple-mint-deep/60"
           >
-            <Info className="w-4 h-4" /> About
+            <Info className="h-4 w-4" aria-hidden="true" /> About
           </button>
         </nav>
 
+        <main className="space-y-8">
         {/* --- TABS --- */}
-        <div className="flex justify-center">
-          <div className="inline-flex bg-neutral-900/40 backdrop-blur-md p-1 rounded-xl border border-white/5">
-            <button onClick={() => setActiveTab("GHOST_DROP")} className={`px-6 py-2 text-sm font-medium rounded-lg transition-all ${activeTab === "GHOST_DROP" ? "bg-neutral-800 text-white shadow-sm border border-white/5" : "text-neutral-400 hover:text-white"}`}>Share Files</button>
-            <button onClick={() => setActiveTab("STEGANOGRAPHY")} className={`px-6 py-2 text-sm font-medium rounded-lg transition-all ${activeTab === "STEGANOGRAPHY" ? "bg-neutral-800 text-white shadow-sm border border-white/5" : "text-neutral-400 hover:text-white"}`}>Hide Secret Message</button>
-          </div>
+        <div role="tablist" aria-label="What do you want to do?" className="mx-auto grid max-w-md grid-cols-2 gap-3">
+          {([["GHOST_DROP", "Share Files"], ["STEGANOGRAPHY", "Hide Secret Message"]] as const).map(([tab, label]) => (
+            <button
+              key={tab}
+              role="tab"
+              aria-selected={activeTab === tab}
+              onClick={() => setActiveTab(tab)}
+              className={`inline-flex h-12 items-center justify-center rounded-pill px-3 text-sm font-bold transition-colors min-[400px]:text-base ${
+                activeTab === tab ? "bg-ripple-teal text-white" : "border-2 border-ripple-teal hover:bg-ripple-mint-deep/60"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <main className="transition-all duration-300 ease-in-out">
+        <div className="transition-all duration-300 ease-in-out">
           
           {/* --- GHOSTDROP TAB --- */}
           {activeTab === "GHOST_DROP" && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
               {transferMode === "IDLE" && (
-                <div className="grid md:grid-cols-2 gap-6">
-                  <motion.button whileHover={{ scale: 1.02 }} onClick={startBroadcast} className="group relative overflow-hidden rounded-3xl bg-neutral-900/40 border border-white/5 p-8 text-left hover:border-indigo-500/30 transition-all backdrop-blur-sm">
-                    <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                    <div className="relative z-10">
-                      <div className="w-12 h-12 bg-neutral-800/80 rounded-2xl flex items-center justify-center mb-6 text-indigo-400 border border-white/5 shadow-inner"><Radio className="w-6 h-6" /></div>
-                      <h2 className="text-xl font-bold text-white mb-2">Send Files</h2>
-                      <p className="text-neutral-400 text-sm">Send files directly to another device.</p>
-                    </div>
-                  </motion.button>
-                  <motion.button 
-                      whileHover={{ scale: 1.02 }} 
-                      onClick={() => {
-                          setRoomId(""); 
-                          setTransferMode("RECEIVE");
-                      }} 
-                      className="group relative overflow-hidden rounded-3xl bg-neutral-900/40 border border-white/5 p-8 text-left hover:border-violet-500/30 transition-all backdrop-blur-sm"
-                   >
-                    <div className="absolute inset-0 bg-gradient-to-br from-violet-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                    <div className="relative z-10">
-                      <div className="w-12 h-12 bg-neutral-800/80 rounded-2xl flex items-center justify-center mb-6 text-violet-400 border border-white/5 shadow-inner"><Signal className="w-6 h-6" /></div>
-                      <h2 className="text-xl font-bold text-white mb-2">Receive Files</h2>
-                      <p className="text-neutral-400 text-sm">Enter a code to receive files.</p>
-                    </div>
-                  </motion.button>
+                <div className="mx-auto grid max-w-3xl gap-5 md:grid-cols-2">
+                  {([
+                    { title: "Send Files", text: "Send files directly to another device.", icon: Radio, onClick: startBroadcast },
+                    { title: "Receive Files", text: "Enter a code to receive files.", icon: Signal, onClick: () => { setRoomId(""); setTransferMode("RECEIVE"); } },
+                  ] as const).map(({ title, text, icon: Icon, onClick }) => (
+                    <button
+                      key={title}
+                      onClick={onClick}
+                      className="rounded-panel border-2 border-ripple-teal bg-ripple-mint-soft p-7 text-left transition-colors hover:bg-ripple-mint-deep/60"
+                    >
+                      <span className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-ripple-teal text-white">
+                        <Icon className="h-6 w-6" aria-hidden="true" />
+                      </span>
+                      <span className="block font-display text-2xl font-extrabold">{title}</span>
+                      <span className="mt-2 block text-base">{text}</span>
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -864,7 +822,7 @@ function GhostContent() {
                 />
               )}
               {transferMode === "SEND" && isConnected && (
-                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="bg-neutral-900/40 border border-white/10 rounded-3xl p-8 backdrop-blur-md min-h-[600px] flex flex-col relative overflow-hidden">
+                <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="bg-neutral-900 text-white border border-white/10 rounded-3xl p-8 min-h-[600px] flex flex-col relative overflow-hidden">
                     <div className="flex items-center justify-between mb-6 relative z-10">
                         <button onClick={() => handleDisconnect(false)} className="flex items-center text-xs font-bold text-neutral-500 hover:text-white transition-colors uppercase tracking-wider"><ArrowLeft className="w-4 h-4 mr-1" /> Close Connection</button>
                     </div>
@@ -979,6 +937,7 @@ function GhostContent() {
               onCopyDecoded={copyDecodedText}
             />
           )}
+        </div>
         </main>
       </div>
     </div>
@@ -989,8 +948,8 @@ function GhostContent() {
 export default function GhostPage() {
   return (
     <Suspense fallback={
-        <div className="min-h-screen flex items-center justify-center bg-black text-white">
-            <Loader2 className="animate-spin text-indigo-500 w-10 h-10" />
+        <div className="min-h-screen flex items-center justify-center bg-ripple-mint text-ripple-teal">
+            <Loader2 className="animate-spin motion-reduce:animate-none w-10 h-10" aria-label="Loading" />
         </div>
     }>
         <GhostContent />

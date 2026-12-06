@@ -25,7 +25,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`dark ${syne.variable} ${figtree.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${syne.variable} ${figtree.variable}`} suppressHydrationWarning>
       <body 
         className={`font-sans antialiased`}
         suppressHydrationWarning={true}

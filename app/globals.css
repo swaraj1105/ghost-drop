@@ -4,8 +4,8 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.1 0 0);
-  --foreground: oklch(0.985 0 0);
+  --background: #daf0ee; /* Ripple mint */
+  --foreground: #0a2b2a; /* Ripple ink */
   --card: oklch(0.15 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.15 0 0);

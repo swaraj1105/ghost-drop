@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, Check } from "lucide-react"
 import { Ripples } from "@/components/Ripples"
 import { ProgressRing } from "@/components/ProgressRing"
@@ -32,10 +33,40 @@ const LIST_BOX_FROM = 2
 const savePill =
   "inline-flex h-10 shrink-0 items-center justify-center rounded-pill border-2 border-ripple-teal px-5 text-sm font-bold text-ripple-ink transition-colors hover:bg-ripple-mint-deep/60"
 
+/** Pause between files when saving them all, so the browser treats them as separate downloads. */
+const SAVE_ALL_GAP_MS = 400
+
 /** Receiver screen once connected: progress ring for the incoming file, and the files already picked up. */
 export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning }: ReceiverProgressProps) {
   const speed = useSpeed(progress?.name, progress?.done)
   const boxed = files.length > LIST_BOX_FROM
+  const [savingAt, setSavingAt] = useState<number | null>(null) // 1-based index of the file being saved, or null
+  const savingRef = useRef(false)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  /** Save every file picked up so far, oldest first, one after the other. */
+  async function saveAll() {
+    if (savingRef.current) return
+    savingRef.current = true
+    const list = [...files]
+    try {
+      for (let i = 0; i < list.length; i++) {
+        if (!mountedRef.current) break
+        setSavingAt(i + 1)
+        onSave(list[i])
+        if (i < list.length - 1) await new Promise((resolve) => setTimeout(resolve, SAVE_ALL_GAP_MS))
+      }
+    } finally {
+      savingRef.current = false
+      if (mountedRef.current) setSavingAt(null)
+    }
+  }
   const active = progress !== null && !progress.error
   const pct = progress && progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0
   const left = progress && speed && speed > 0 ? (progress.total - progress.done) / speed : null
@@ -124,8 +155,19 @@ export function ReceiverProgress({ progress, files, onSave, onClose, linkWarning
 
       {files.length > 0 && (
         <div className="mt-6">
-          {boxed && (
-            <h3 className="mb-2 text-sm font-bold">Picked up ({files.length})</h3>
+          {files.length > 1 && (
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold">Picked up ({files.length})</h3>
+              <button
+                type="button"
+                onClick={saveAll}
+                disabled={savingAt !== null}
+                aria-label={savingAt !== null ? `Saving file ${savingAt} of ${files.length}` : `Save all ${files.length} files`}
+                className={`${savePill} h-9 px-4 disabled:cursor-wait disabled:opacity-70 disabled:hover:bg-transparent`}
+              >
+                {savingAt !== null ? `Saving ${savingAt} of ${files.length}…` : "Save all"}
+              </button>
+            </div>
           )}
           {/* Newest first. From 3 files on, the list lives in its own scroll box (about 4 rows tall, shorter on short screens). */}
           <div

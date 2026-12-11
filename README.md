@@ -57,7 +57,7 @@ GhostDrop also has a second tab, **Hide Secret Message**, for hiding a short tex
 
 1. Open the app and tap **Receive Files**.
 2. Type the 6-digit code from the sender, or tap **Scan their QR code**, then tap **Pick up files**.
-3. When a file arrives it appears under **Picked up**. Tap **Save** next to it.
+3. When a file arrives it appears under **Picked up**. Tap **Save** next to it, or tap **Save all** (shown once two or more files have arrived) to save them one after another. Your browser may ask once to allow multiple downloads.
 
 Both devices need to be online at the same time and keep the page open until the transfer is finished. The **About** button in the top bar shows these same steps inside the app.
 

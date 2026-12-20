@@ -25,6 +25,9 @@ const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+[]{}|;:,.<>?";
 
 // --- ROOM LIFETIME RULES ---
 const ACTIVE_ROOM_KEY = "ghostdrop_active_room";
+/** The link a sender shares. The code sits after the # so it never reaches a server or a log. */
+const joinLinkFor = (code: string) => `${window.location.origin}/dashboard/ghost#join=${code}`;
+const codeFromHash = (hash: string) => /^#join=(\d{6})$/.exec(hash)?.[1] ?? null;
 const rememberRoom = (id: string) => {
   try { sessionStorage.setItem(ACTIVE_ROOM_KEY, id); } catch {}
 };
@@ -145,6 +148,8 @@ function GhostContent() {
   const [isCopied, setIsCopied] = useState(false);
   const [showExitModal, setShowExitModal] = useState(false);
   const [isDecodedCopied, setIsDecodedCopied] = useState(false);
+  const [isLinkCopied, setIsLinkCopied] = useState(false);
+  const openedByLink = useRef(false);
 
   // --- STEGANOGRAPHY STATE ---
   const [stegMode, setStegMode] = useState<"ENCODE" | "DECODE">("ENCODE");
@@ -201,6 +206,17 @@ function GhostContent() {
     }
   }, []);
 
+  // Opening a shared link (…/dashboard/ghost#join=482917) goes straight to joining that room.
+  useEffect(() => {
+    const code = codeFromHash(window.location.hash);
+    if (!code || openedByLink.current) return;
+    openedByLink.current = true;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search); // the code is used once, then removed from the address bar
+    setRoomId(code);
+    setTransferMode("RECEIVE");
+    tuneFrequency(code);
+  }, []);
+
   const handleDisconnect = async (showModal = false) => {
     isSelfDisconnecting.current = true;
     forgetRoom();
@@ -242,6 +258,13 @@ function GhostContent() {
     navigator.clipboard.writeText(roomId);
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  const copyLink = () => {
+    if (!roomId) return;
+    navigator.clipboard.writeText(joinLinkFor(roomId));
+    setIsLinkCopied(true);
+    setTimeout(() => setIsLinkCopied(false), 2000);
   };
 
   const copyDecodedText = () => {
@@ -456,59 +479,18 @@ function GhostContent() {
 
   const handleShare = async () => {
     if (!roomId) return;
+    const link = joinLinkFor(roomId);
     try {
-        if (qrRef.current) {
-            const svg = qrRef.current.querySelector("svg");
-            if (svg) {
-                const svgData = new XMLSerializer().serializeToString(svg);
-                const canvas = document.createElement("canvas");
-                const ctx = canvas.getContext("2d");
-                const img = new Image();
-                const svgBlob = new Blob([svgData], {type: "image/svg+xml;charset=utf-8"});
-                const url = URL.createObjectURL(svgBlob);
-
-                img.onload = async () => {
-                    canvas.width = 200;
-                    canvas.height = 200;
-                    if (ctx) {
-                        ctx.fillStyle = "#FFFFFF";
-                        ctx.fillRect(0, 0, canvas.width, canvas.height);
-                        ctx.drawImage(img, 10, 10, 180, 180);
-                    }
-                    URL.revokeObjectURL(url);
-                    canvas.toBlob(async (blob) => {
-                        if (blob) {
-                            const file = new File([blob], `ghost_drop_${roomId}.png`, { type: "image/png" });
-                            if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                                await navigator.share({
-                                    files: [file],
-                                    title: "GhostDrop Access Code",
-                                    text: `Scan this QR to connect to my device. Code: ${roomId}`
-                                });
-                                return;
-                            }
-                        }
-                        shareTextFallback();
-                    });
-                };
-                img.src = url;
-                return;
-            }
-        }
-        shareTextFallback();
-    } catch (err) {
-        shareTextFallback();
-    }
-  };
-
-  const shareTextFallback = async () => {
       if (navigator.share) {
-          await navigator.share({ title: "GhostDrop Access Code", text: roomId });
-      } else {
-          copyToClipboard();
+        await navigator.share({ title: "GhostDrop", text: `Join my GhostDrop to receive files. Code: ${roomId}`, url: link });
+        return;
       }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return; // they closed the share sheet
+    }
+    copyLink();
   };
-  
+
   const downloadFile = (file: {name: string, data: string}) => {
     const link = document.createElement("a");
     link.href = file.data;
@@ -811,8 +793,10 @@ function GhostContent() {
                   qrRef={qrRef}
                   fileCount={fileQueue.length}
                   isCopied={isCopied}
+                  isLinkCopied={isLinkCopied}
                   linkWarning={linkWarning}
                   onCopy={copyToClipboard}
+                  onCopyLink={copyLink}
                   onShare={handleShare}
                   onClose={() => handleDisconnect(false)}
                 />

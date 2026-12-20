@@ -2,7 +2,7 @@
 
 import { useId, useState, type RefObject } from "react"
 import QRCode from "react-qr-code"
-import { ArrowLeft, Check, Share2 } from "lucide-react"
+import { ArrowLeft, Check, Link2, Share2 } from "lucide-react"
 import { Ripples } from "@/components/Ripples"
 
 type SenderWaitingProps = {
@@ -13,8 +13,10 @@ type SenderWaitingProps = {
   /** Files already queued (usually 0 while waiting; files are picked after someone connects). */
   fileCount: number
   isCopied: boolean
+  isLinkCopied: boolean
   linkWarning?: string | null
   onCopy: () => void
+  onCopyLink: () => void
   onShare: () => void
   onClose: () => void
 }
@@ -23,7 +25,7 @@ const pill =
   "inline-flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-pill px-4 font-body text-base font-bold text-ripple-ink transition-colors disabled:cursor-not-allowed disabled:opacity-50"
 
 /** Sender "waiting for the other device" screen. Presentation only: all behaviour comes in as props. */
-export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning, onCopy, onShare, onClose }: SenderWaitingProps) {
+export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, isLinkCopied, linkWarning, onCopy, onCopyLink, onShare, onClose }: SenderWaitingProps) {
   const [showQr, setShowQr] = useState(false)
   const qrId = useId()
   const ready = roomId.length === 6
@@ -79,7 +81,7 @@ export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning,
         {roomId && <QRCode value={roomId} size={168} aria-label={`QR code for ${spoken}`} />}
       </div>
 
-      <h2 className="font-body text-xl font-bold leading-snug">Say these six digits out loud, or let them scan.</h2>
+      <h2 className="font-body text-xl font-bold leading-snug">Say these six digits out loud, let them scan, or send the link.</h2>
       <p className="mt-2 text-base">{fileLine} The ripples stop when you leave.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
@@ -103,14 +105,22 @@ export function SenderWaiting({ roomId, qrRef, fileCount, isCopied, linkWarning,
           {showQr ? "Hide QR" : "Show QR"}
         </button>
       </div>
-      <button
-        type="button"
-        onClick={onShare}
-        disabled={!ready}
-        className="mx-auto mt-4 inline-flex items-center gap-2 rounded-pill px-3 py-1 text-sm font-bold underline-offset-4 hover:underline disabled:opacity-50"
-      >
-        <Share2 className="h-4 w-4" aria-hidden="true" /> Share the code
-      </button>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <button type="button" onClick={onCopyLink} disabled={!ready} className={`${pill} border-2 border-ripple-teal hover:bg-ripple-mint-deep/60`}>
+          {isLinkCopied ? (
+            <>
+              <Check className="h-5 w-5" aria-hidden="true" /> Copied
+            </>
+          ) : (
+            <>
+              <Link2 className="h-5 w-5" aria-hidden="true" /> Copy link
+            </>
+          )}
+        </button>
+        <button type="button" onClick={onShare} disabled={!ready} className={`${pill} border-2 border-ripple-teal hover:bg-ripple-mint-deep/60`}>
+          <Share2 className="h-5 w-5" aria-hidden="true" /> Share link
+        </button>
+      </div>
     </section>
   )
 }

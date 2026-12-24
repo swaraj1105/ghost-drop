@@ -125,7 +125,15 @@ export type TransferProgress = {
   total: number;            // size of the file in bytes
   mode?: "disk" | "memory"; // receiving only: where the incoming file is being kept
   error?: string;           // receiving only: set when the file could not be saved
+  cancelled?: boolean;      // receiving only: the sender stopped this file part-way
 };
+
+/** Thrown by sendFile when the sender cancels a file before it has all been handed over. */
+export class TransferCancelled extends Error {
+  constructor() {
+    super("Transfer cancelled");
+  }
+}
 
 // --- Receiving ---
 // Incoming data is NOT kept as thousands of loose chunks in memory. It is grouped
@@ -239,6 +247,13 @@ async function handleIncomingMessage(data: unknown, cb: RxCallbacks) {
   if (typeof data === "string") {
     let meta: any;
     try { meta = JSON.parse(data); } catch { return; }
+    if (meta && meta.cancel === true) {
+      // The sender stopped this file part-way: throw away what has arrived so far.
+      const inc = incoming;
+      await abortIncoming();
+      if (inc) cb.onProgress?.({ direction: "receive", name: inc.name, done: 0, total: inc.size, cancelled: true });
+      return;
+    }
     if (!meta || typeof meta.name !== "string" || typeof meta.size !== "number" || !(meta.size >= 0)) return;
 
     await abortIncoming(); // a new file is starting: drop anything half-finished
@@ -697,7 +712,7 @@ function setupChannel(channel: RTCDataChannel, onOpen: () => void, onFileReceive
 /**
  * 3. PUBLIC: Send File (Streaming Mode)
  */
-export const sendFile = async (file: File, onProgress?: (p: TransferProgress) => void) => {
+export const sendFile = async (file: File, onProgress?: (p: TransferProgress) => void, signal?: AbortSignal) => {
   // Throw (don't silently return) so the UI can say "Transfer Interrupted"
   // instead of "All Transfers Complete" when the link is down.
   const channel = dataChannel;
@@ -723,19 +738,28 @@ export const sendFile = async (file: File, onProgress?: (p: TransferProgress) =>
 
   let offset = 0;
   report(true);
-  await pumpFile(channel, file, {
-    messageBytes: messageBytesFor(pc?.sctp?.maxMessageSize),
-    maxBuffered: MAX_BUFFERED,
-    resumeBelow: RESUME_BELOW,
-    onSent: (sent) => {
-      offset = sent;
-      report(false);
-    },
-  });
+  try {
+    await pumpFile(channel, file, {
+      messageBytes: messageBytesFor(pc?.sctp?.maxMessageSize),
+      maxBuffered: MAX_BUFFERED,
+      resumeBelow: RESUME_BELOW,
+      signal,
+      onSent: (sent) => {
+        offset = sent;
+        report(false);
+      },
+    });
+  } catch (e) {
+    if ((e as Error).name !== "AbortError") throw e;
+    // Tell the other device to drop the part it has. Messages arrive in order, so this lands after the data already sent.
+    try { if (channel.readyState === "open") channel.send(JSON.stringify({ cancel: true })); } catch {}
+    throw new TransferCancelled();
+  }
 
   // Everything has been handed to the channel, but it may still be queued.
   // Wait until it has really left before reporting success, otherwise a
   // "complete" message could appear while the end of the file is still on its way.
+  // (A cancel from here on is too late: the whole file is already on its way, so it counts as sent.)
   await waitForBufferBelow(channel, 0);
   report(true);
 };

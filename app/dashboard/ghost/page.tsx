@@ -14,7 +14,8 @@ import { RippleMark } from "@/components/RippleMark";
 import { SenderQueue } from "@/components/SenderQueue";
 import Link from "next/link";
 import { Html5Qrcode } from "html5-qrcode";
-import { createRoom, joinRoom, sendFile, destroyRoom, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
+import { createRoom, joinRoom, sendFile, destroyRoom, TransferCancelled, type ConnectionHealth, type TransferProgress } from "@/lib/webrtcService";
+import type { FileSendStatus } from "@/components/SenderQueue";
 import {
   Radio, Signal, Upload, Image as ImageIcon, Check, Download, AlertTriangle, X, Loader2, Info
 } from "lucide-react";
@@ -126,6 +127,9 @@ function GhostContent() {
   // --- SENDER STATE ---
   const [fileQueue, setFileQueue] = useState<File[]>([]);
   const [isSending, setIsSending] = useState(false);
+  const [fileStatus, setFileStatus] = useState<FileSendStatus[]>([]);
+  const skipped = useRef<Set<number>>(new Set()); // queued files the sender removed while sending
+  const sendAbort = useRef<AbortController | null>(null);
   const [sendProgress, setSendProgress] = useState<(TransferProgress & { index: number; count: number }) | null>(null);
   const [receiveProgress, setReceiveProgress] = useState<TransferProgress | null>(null);
   const [showToast, setShowToast] = useState(false);
@@ -360,25 +364,59 @@ function GhostContent() {
     setFileQueue(prev => prev.filter((_, index) => index !== indexToRemove));
   };
 
+  const setStatusAt = (index: number, next: FileSendStatus) =>
+    setFileStatus(prev => prev.map((status, i) => (i === index ? next : status)));
+
+  // While sending, the X on a row either stops the file going out now or takes a waiting file off the list.
+  const cancelFile = (index: number) => {
+    if (!isSending) return;
+    if (fileStatus[index] === "sending") {
+      sendAbort.current?.abort();
+    } else if (fileStatus[index] === "waiting") {
+      skipped.current.add(index);
+      setStatusAt(index, "removed");
+    }
+  };
+
   const sendBatch = async () => {
     if (fileQueue.length === 0 || isSending) return;
-    setIsSending(true); 
+    setIsSending(true);
+    skipped.current = new Set();
+    setFileStatus(fileQueue.map(() => "waiting"));
+    let sent = 0;
+    let stopped = 0;
     try {
       for (let i = 0; i < fileQueue.length; i++) {
+        if (skipped.current.has(i)) { stopped++; continue; }
         const file = fileQueue[i];
         setStatus(`Sending [${i + 1}/${fileQueue.length}]: ${file.name}...`);
-        await sendFile(file, (p) => setSendProgress({ ...p, index: i + 1, count: fileQueue.length }));
+        setStatusAt(i, "sending");
+        const controller = new AbortController();
+        sendAbort.current = controller;
+        try {
+          await sendFile(file, (p) => setSendProgress({ ...p, index: i + 1, count: fileQueue.length }), controller.signal);
+          setStatusAt(i, "sent");
+          sent++;
+        } catch (error) {
+          if (!(error instanceof TransferCancelled)) throw error;
+          setStatusAt(i, "cancelled"); // stop this file, carry on with the next
+          stopped++;
+        }
       }
-      setStatus("All Files Sent.");
-      setFileQueue([]); 
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 1500);
+      setStatus(stopped === 0 ? "All Files Sent." : `Sent ${sent}, cancelled ${stopped}.`);
+      setFileQueue([]);
+      if (sent > 0) {
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 1500);
+      }
     } catch (error) {
       console.error("Transfer failed", error);
       setStatus("Transfer Interrupted.");
     } finally {
-      setIsSending(false); 
+      sendAbort.current = null;
+      setIsSending(false);
       setSendProgress(null);
+      setFileStatus([]);
     }
   };
 
@@ -428,7 +466,14 @@ function GhostContent() {
             if (!isSelfDisconnecting.current) handleDisconnect(true);
         },
         (health) => setLinkWarning(linkWarningFor(health)),
-        (p) => setReceiveProgress(p.done >= p.total && !p.error ? null : p)
+        (p) => {
+          if (p.cancelled) {
+            setReceiveProgress(null);
+            setStatus(`The sender cancelled ${p.name}.`);
+            return;
+          }
+          setReceiveProgress(p.done >= p.total && !p.error ? null : p);
+        }
       );
       rememberRoom(targetId);
     } catch (err) {
@@ -806,6 +851,8 @@ function GhostContent() {
                   files={fileQueue}
                   onAddFiles={handleQueueFiles}
                   onRemove={removeFile}
+                  fileStatus={fileStatus}
+                  onCancelFile={cancelFile}
                   onSend={sendBatch}
                   isSending={isSending}
                   progress={sendProgress}

@@ -1,16 +1,23 @@
 "use client"
 
 import type { ChangeEvent } from "react"
-import { ArrowLeft, Loader2, Upload, X } from "lucide-react"
+import { ArrowLeft, Check, Loader2, Upload, X } from "lucide-react"
 import { Ripples } from "@/components/Ripples"
 import { ProgressRing } from "@/components/ProgressRing"
 import { FileName } from "@/components/FileName"
 import { formatBytes, formatLeft, formatSpeed, useSpeed } from "@/components/transferFormat"
 
+/** Where each queued file is while a batch is going out. */
+export type FileSendStatus = "waiting" | "sending" | "sent" | "cancelled" | "removed"
+
 type SenderQueueProps = {
   files: File[]
   onAddFiles: (e: ChangeEvent<HTMLInputElement>) => void
   onRemove: (index: number) => void
+  /** One entry per queued file while sending (empty otherwise). */
+  fileStatus: FileSendStatus[]
+  /** While sending: stop the file going out now, or take a waiting file off the list. */
+  onCancelFile: (index: number) => void
   onSend: () => void
   isSending: boolean
   /** The file going out right now (index and count are 1-based, across the batch). */
@@ -23,7 +30,7 @@ type SenderQueueProps = {
 const LIST_BOX_FROM = 2
 
 /** Sender screen once the other device has connected: pick files, review the queue, send. Presentation only. */
-export function SenderQueue({ files, onAddFiles, onRemove, onSend, isSending, progress, onClose, linkWarning }: SenderQueueProps) {
+export function SenderQueue({ files, onAddFiles, onRemove, fileStatus, onCancelFile, onSend, isSending, progress, onClose, linkWarning }: SenderQueueProps) {
   const speed = useSpeed(progress?.name, progress?.done)
   const pct = progress && progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0
   const left = progress && speed && speed > 0 ? (progress.total - progress.done) / speed : null
@@ -124,23 +131,43 @@ export function SenderQueue({ files, onAddFiles, onRemove, onSend, isSending, pr
             }
           >
             <ul className="space-y-3">
-              {files.map((file, i) => (
-                <li key={`${file.name}-${i}`} className="flex items-center justify-between gap-3">
-                  <p className="min-w-0 flex-1">
-                    <FileName name={file.name} className="font-semibold" />
-                    <span className="block text-sm">{formatBytes(file.size)}</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onRemove(i)}
-                    disabled={isSending}
-                    aria-label={`Remove ${file.name}`}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill border-2 border-ripple-teal hover:bg-ripple-mint-deep/60 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+              {files.map((file, i) => {
+                const status = isSending ? (fileStatus[i] ?? "waiting") : null
+                if (status === "removed") return null
+                return (
+                  <li key={`${file.name}-${i}`} className="flex items-center justify-between gap-3">
+                    <p className="min-w-0 flex-1">
+                      <FileName name={file.name} className="font-semibold" />
+                      <span className="block text-sm">
+                        {status === "sending" ? `Sending, ${pct}%` : status === "sent" ? "Sent" : status === "cancelled" ? "Cancelled" : status === "waiting" ? `Waiting, ${formatBytes(file.size)}` : formatBytes(file.size)}
+                      </span>
+                    </p>
+                    {status === "sent" ? (
+                      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-ripple-teal text-white">
+                        <Check className="h-4 w-4" />
+                      </span>
+                    ) : status === "cancelled" ? null : status === "sending" ? (
+                      <button
+                        type="button"
+                        onClick={() => onCancelFile(i)}
+                        aria-label={`Cancel sending ${file.name}`}
+                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-pill border-2 border-ripple-ink bg-ripple-mint-soft px-4 text-sm font-bold hover:bg-ripple-mint-deep/60"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" /> Cancel
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => (status === "waiting" ? onCancelFile(i) : onRemove(i))}
+                        aria-label={`Remove ${file.name}`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill border-2 border-ripple-teal hover:bg-ripple-mint-deep/60"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         )}

@@ -1,8 +1,8 @@
 import { db } from "./firebase";
+import { messageBytesFor, pumpFile, waitForBufferBelow } from "./filePump";
 import { ref, set, onValue, onChildAdded, push, child, get, off, remove, runTransaction } from "firebase/database";
 
 // --- CONFIGURATION ---
-const CHUNK_SIZE = 16384; // 16KB chunks
 const MAX_BUFFERED = 4 * 1024 * 1024; // pause sending when more than 4 MB is waiting to go out
 const RESUME_BELOW = 1 * 1024 * 1024; // ...and carry on once that has drained below 1 MB
 
@@ -723,20 +723,15 @@ export const sendFile = async (file: File, onProgress?: (p: TransferProgress) =>
 
   let offset = 0;
   report(true);
-  while (offset < file.size) {
-    // Backpressure: reading a file is far faster than the network can carry it,
-    // so the channel's send buffer fills up. If it overflows (browsers cap it at
-    // about 16 MB) the browser closes the channel and the transfer dies.
-    // So pause here, and carry on only once the buffer has drained.
-    if (channel.bufferedAmount > MAX_BUFFERED) {
-      await waitForBufferBelow(channel, RESUME_BELOW);
-    }
-
-    const buffer = await file.slice(offset, offset + CHUNK_SIZE).arrayBuffer();
-    channel.send(buffer);
-    offset += CHUNK_SIZE;
-    report(false);
-  }
+  await pumpFile(channel, file, {
+    messageBytes: messageBytesFor(pc?.sctp?.maxMessageSize),
+    maxBuffered: MAX_BUFFERED,
+    resumeBelow: RESUME_BELOW,
+    onSent: (sent) => {
+      offset = sent;
+      report(false);
+    },
+  });
 
   // Everything has been handed to the channel, but it may still be queued.
   // Wait until it has really left before reporting success, otherwise a
@@ -744,42 +739,6 @@ export const sendFile = async (file: File, onProgress?: (p: TransferProgress) =>
   await waitForBufferBelow(channel, 0);
   report(true);
 };
-
-/**
- * Resolves once the channel's send buffer is at or below `limit` bytes.
- * Rejects if the channel closes first, so the caller can report an interrupted transfer.
- */
-function waitForBufferBelow(channel: RTCDataChannel, limit: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (channel.readyState !== "open") {
-      reject(new Error("Connection closed during transfer"));
-      return;
-    }
-    if (channel.bufferedAmount <= limit) {
-      resolve();
-      return;
-    }
-
-    const cleanup = () => {
-      channel.removeEventListener("bufferedamountlow", onLow);
-      channel.removeEventListener("close", onClosed);
-      channel.removeEventListener("error", onClosed);
-    };
-    const onLow = () => {
-      cleanup();
-      resolve();
-    };
-    const onClosed = () => {
-      cleanup();
-      reject(new Error("Connection closed during transfer"));
-    };
-
-    channel.bufferedAmountLowThreshold = limit;
-    channel.addEventListener("bufferedamountlow", onLow);
-    channel.addEventListener("close", onClosed);
-    channel.addEventListener("error", onClosed);
-  });
-}
 
 /**
  * 4. CLEANUP: Self-Destruct Room
